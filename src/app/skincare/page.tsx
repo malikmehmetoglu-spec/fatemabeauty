@@ -1,8 +1,10 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
+import Link from "next/link";
 import { Stage } from "@/components/shell";
 import { ErrorNote, Icon, Loading, Modal } from "@/components/ui";
+import { R } from "@/lib/routes";
 import { supabase } from "@/lib/supabase/client";
 import {
   bookingError,
@@ -167,6 +169,15 @@ export default function SkincareScreen() {
       setSelectedId(null);
     });
   };
+
+  const callClient = (a: Appointment) =>
+    run(a, async () => {
+      // @ts-expect-error RPC added via SQL migration
+      const { error } = await supabase.rpc("skincare_call_patient", {
+        p_id: a.id,
+      });
+      if (error) throw error;
+    });
 
   const waitingAll = list.filter((a) => a.status === "checked_in");
   const runningAll = list.filter((a) => a.status === "in_session");
@@ -406,31 +417,56 @@ export default function SkincareScreen() {
 
                       <SessionTimer a={a} />
 
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setNoteAppt(a);
-                          setNoteText(a.note ?? "");
-                        }}
-                        style={{
-                          height: 50,
-                          padding: "0 20px",
-                          borderRadius: 25,
-                          border: "none",
-                          background: C.white,
-                          color: C.accent,
-                          fontSize: 14.5,
-                          fontWeight: 700,
-                          cursor: "pointer",
-                          boxShadow: SHB,
-                          display: "inline-flex",
-                          alignItems: "center",
-                          gap: 8,
-                        }}
-                      >
-                        <Icon name="edit" size={16} color={C.accent} />
-                        ملاحظة الجلسة
-                      </button>
+                      {a.patient_id ? (
+                        <Link
+                          href={`${R.W_SessionNote}?appointment=${a.id}&patient=${a.patient_id}`}
+                          style={{
+                            height: 50,
+                            padding: "0 20px",
+                            borderRadius: 25,
+                            border: "none",
+                            background: C.white,
+                            color: C.accent,
+                            fontSize: 14.5,
+                            fontWeight: 700,
+                            cursor: "pointer",
+                            boxShadow: SHB,
+                            display: "inline-flex",
+                            alignItems: "center",
+                            gap: 8,
+                            textDecoration: "none",
+                          }}
+                        >
+                          <Icon name="edit" size={16} color={C.accent} />
+                          ملاحظات الجلسة والوصفة
+                        </Link>
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setNoteAppt(a);
+                            setNoteText(a.note ?? "");
+                          }}
+                          style={{
+                            height: 50,
+                            padding: "0 20px",
+                            borderRadius: 25,
+                            border: "none",
+                            background: C.white,
+                            color: C.accent,
+                            fontSize: 14.5,
+                            fontWeight: 700,
+                            cursor: "pointer",
+                            boxShadow: SHB,
+                            display: "inline-flex",
+                            alignItems: "center",
+                            gap: 8,
+                          }}
+                        >
+                          <Icon name="edit" size={16} color={C.accent} />
+                          ملاحظة الجلسة
+                        </button>
+                      )}
 
                       <button
                         type="button"
@@ -538,6 +574,29 @@ export default function SkincareScreen() {
                             )}
                           </div>
                         </div>
+                        <button
+                          type="button"
+                          disabled={busy === a.id}
+                          onClick={() => callClient(a)}
+                          style={{
+                            height: 50,
+                            padding: "0 18px",
+                            borderRadius: 25,
+                            border: `1px solid ${C.accent}`,
+                            background: C.white,
+                            color: C.accent,
+                            fontSize: 14.5,
+                            fontWeight: 700,
+                            cursor: "pointer",
+                            display: "inline-flex",
+                            alignItems: "center",
+                            gap: 6,
+                            opacity: busy === a.id ? 0.5 : 1,
+                          }}
+                        >
+                          <Icon name="bell" size={16} color={C.accent} />
+                          {a.called_at ? "إعادة النداء" : "نداء"}
+                        </button>
                         {paid ? (
                           <button
                             type="button"
