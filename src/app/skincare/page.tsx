@@ -331,7 +331,7 @@ export default function SkincareScreen() {
               const isSelected = sp.id === selectedId;
               const activeSession = runningAll.find((a) => a.specialist_id === sp.id);
               const waitCount = waitingAll.filter((a) => a.specialist_id === sp.id).length;
-              const size = isIdle ? 190 : isSelected ? 104 : 78;
+              const size = isIdle ? 220 : isSelected ? 140 : 100;
 
               return (
                 <button
@@ -408,7 +408,7 @@ export default function SkincareScreen() {
                   </div>
                   <span
                     style={{
-                      fontSize: isIdle ? 21 : isSelected ? 18 : 15,
+                      fontSize: isIdle ? 24 : isSelected ? 21 : 17,
                       fontWeight: 700,
                       color: isSelected ? C.accent : C.ink,
                       transition: `font-size 0.32s ${EASE}`,
@@ -440,7 +440,7 @@ export default function SkincareScreen() {
               {/* Running Session */}
               {selectedRunning.length > 0 && (
                 <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
-                  <div style={{ fontSize: 15, fontWeight: 700, color: "#C8507F" }}>
+                  <div style={{ fontSize: 20, fontWeight: 700, color: "#C8507F" }}>
                     الجلسة الجارية الآن
                   </div>
                   {selectedRunning.map((a) => (
@@ -458,10 +458,10 @@ export default function SkincareScreen() {
                       }}
                     >
                       <div style={{ flex: "1 1 240px", minWidth: 0, lineHeight: 1.5 }}>
-                        <div style={{ fontSize: 21, fontWeight: 700, color: C.ink }}>
+                        <div style={{ fontSize: 24, fontWeight: 700, color: C.ink }}>
                           {personName(a)}
                         </div>
-                        <div style={{ fontSize: 14.5, color: C.sub2 }}>
+                        <div style={{ fontSize: 17, color: C.sub2 }}>
                           {isOpenVisit(a)
                             ? "جلسة غير محددة"
                             : `${a.service?.short_name ?? a.service?.name ?? ""}${
@@ -528,11 +528,11 @@ export default function SkincareScreen() {
 
               {/* Waiting Clients */}
               <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
-                <div style={{ fontSize: 15.5, fontWeight: 700, color: C.accent }}>
+                <div style={{ fontSize: 20, fontWeight: 700, color: C.accent }}>
                   العميلات المنتظرات ({selectedWaiting.length})
                 </div>
                 {selectedWaiting.length === 0 ? (
-                  <div style={{ padding: "20px 0", fontSize: 14.5, color: C.sub2 }}>
+                  <div style={{ padding: "24px 0", fontSize: 17, color: C.sub2 }}>
                     لا توجد عميلات منتظرات حالياً.
                   </div>
                 ) : (
@@ -554,23 +554,23 @@ export default function SkincareScreen() {
                         <span
                           className="latin"
                           style={{
-                            width: 56,
-                            height: 56,
-                            borderRadius: 18,
+                            width: 68,
+                            height: 68,
+                            borderRadius: 20,
                             flexShrink: 0,
                             background: a.called_at ? C.accent : ICON_FILL,
                             color: a.called_at ? C.white : C.accent,
                             display: "flex",
                             alignItems: "center",
                             justifyContent: "center",
-                            fontSize: 20,
+                            fontSize: 24,
                             fontWeight: 700,
                           }}
                         >
                           {a.queue_no ?? "—"}
                         </span>
                         <div style={{ flex: "1 1 220px", minWidth: 0, lineHeight: 1.45 }}>
-                          <div style={{ fontSize: 18, fontWeight: 700 }}>
+                          <div style={{ fontSize: 22, fontWeight: 700 }}>
                             {personName(a)}
                             {!a.specialist_id && (
                               <span
@@ -585,7 +585,7 @@ export default function SkincareScreen() {
                               </span>
                             )}
                           </div>
-                          <div style={{ fontSize: 14, color: C.sub2 }}>
+                          <div style={{ fontSize: 17, color: C.sub2 }}>
                             {isOpenVisit(a)
                               ? "جلسة غير محددة"
                               : `${a.service?.short_name ?? a.service?.name ?? ""}${
