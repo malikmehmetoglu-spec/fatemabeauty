@@ -43,7 +43,7 @@ export function EditAppointmentDialog({ appt, onClose }: { appt: Appointment | n
         p_specialist: sp || null, p_note: note, p_walk_in_name: name, p_walk_in_phone: phone,
       } as never);
       if (error) throw error;
-      invalidate("appointments"); invalidate("reception"); invalidate("booking-requests");
+      invalidate("appointments"); invalidate("reception"); invalidate("booking-requests"); invalidate("invoices"); invalidate("finance");
       onClose();
     } catch (e) {
       const m = String((e as { message?: string })?.message ?? "");
@@ -55,6 +55,11 @@ export function EditAppointmentDialog({ appt, onClose }: { appt: Appointment | n
   return (
     <Modal open onClose={onClose} title={`تعديل موعد — ${personName(appt)}`} width={540}
       footer={<SubmitButton busy={busy} onClick={save}>حفظ التعديلات</SubmitButton>}>
+      {(appt.invoices ?? []).some((i) => !i.void) && (
+        <div style={{ padding: "10px 14px", borderRadius: 14, background: "#FFF3E0", border: "1px solid #F6DDB9", color: "#8A5A12", fontSize: 13, fontWeight: 600 }}>
+          تنبيه: صدرت فاتورة لهذا الموعد — إذا غيّرتِ نوع الجلسة، يرجى إلغاء الفاتورة القديمة (Void) وإصدار فاتورة جديدة لتتحدث الإحصائيات والفواتير.
+        </div>
+      )}
       <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(180px, 1fr))", gap: 12 }}>
         <TextInput label="التاريخ" type="date" dir="ltr" value={day} onChange={setDay} />
         <Select label="الوقت" value={time} onChange={setTime} options={times.map((t) => ({ value: t, label: t }))} />
