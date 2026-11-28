@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { Stage } from "@/components/shell";
 import { ErrorNote, Icon, Loading, Modal } from "@/components/ui";
@@ -26,6 +26,28 @@ const mins = (iso: string | null) =>
   iso ? Math.max(0, Math.round((Date.now() - new Date(iso).getTime()) / 60000)) : 0;
 
 const EASE = "cubic-bezier(0.22, 1, 0.36, 1)";
+
+function playArrivalChime() {
+  try {
+    const AudioCtx = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+    if (!AudioCtx) return;
+    const ctx = new AudioCtx();
+    const now = ctx.currentTime;
+    [587.33, 880].forEach((freq, i) => {
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = "sine";
+      osc.frequency.setValueAtTime(freq, now + i * 0.14);
+      gain.gain.setValueAtTime(0.001, now + i * 0.14);
+      gain.gain.exponentialRampToValueAtTime(0.12, now + i * 0.14 + 0.03);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + i * 0.14 + 0.35);
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start(now + i * 0.14);
+      osc.stop(now + i * 0.14 + 0.36);
+    });
+  } catch { /* ignore audio policy errors */ }
+}
 
 function Avatar({
   name,
@@ -104,6 +126,7 @@ export default function SkincareScreen() {
   const [rxText, setRxText] = useState("");
   const [savingNote, setSavingNote] = useState(false);
   const [, tick] = useState(0);
+  const seenWaitingRef = useRef<Set<string> | null>(null);
 
   const load = useCallback(async () => {
     // @ts-expect-error RPC added via SQL migration
@@ -112,8 +135,19 @@ export default function SkincareScreen() {
       setErr(bookingError(error));
     } else if (data) {
       const payload = data as { specialists?: Specialist[]; appointments?: Appointment[] };
+      const appts = payload.appointments ?? [];
+      const waitingIds = new Set(appts.filter((a) => a.status === "checked_in").map((a) => a.id));
+      if (seenWaitingRef.current) {
+        for (const id of waitingIds) {
+          if (!seenWaitingRef.current.has(id)) {
+            playArrivalChime();
+            break;
+          }
+        }
+      }
+      seenWaitingRef.current = waitingIds;
       setSpecialists(payload.specialists ?? []);
-      setList(payload.appointments ?? []);
+      setList(appts);
       setErr("");
     }
     setLoading(false);
