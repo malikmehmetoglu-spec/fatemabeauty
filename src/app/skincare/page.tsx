@@ -297,7 +297,7 @@ export default function SkincareScreen() {
               const isSelected = sp.id === selectedId;
               const activeSession = runningAll.find((a) => a.specialist_id === sp.id);
               const waitCount = waitingAll.filter((a) => a.specialist_id === sp.id).length;
-              const size = isIdle ? 158 : isSelected ? 88 : 66;
+              const size = isIdle ? 190 : isSelected ? 104 : 78;
 
               return (
                 <button
@@ -374,7 +374,7 @@ export default function SkincareScreen() {
                   </div>
                   <span
                     style={{
-                      fontSize: isIdle ? 18 : isSelected ? 15.5 : 13,
+                      fontSize: isIdle ? 21 : isSelected ? 18 : 15,
                       fontWeight: 700,
                       color: isSelected ? C.accent : C.ink,
                       transition: `font-size 0.32s ${EASE}`,
@@ -448,13 +448,13 @@ export default function SkincareScreen() {
                           setRxText("");
                         }}
                         style={{
-                          height: 50,
-                          padding: "0 20px",
-                          borderRadius: 25,
+                          height: 58,
+                          padding: "0 24px",
+                          borderRadius: 29,
                           border: "none",
                           background: C.white,
                           color: C.accent,
-                          fontSize: 14.5,
+                          fontSize: 16.5,
                           fontWeight: 700,
                           cursor: "pointer",
                           boxShadow: SHB,
@@ -472,13 +472,13 @@ export default function SkincareScreen() {
                         disabled={busy === a.id}
                         onClick={() => finishSession(a)}
                         style={{
-                          height: 54,
-                          padding: "0 26px",
-                          borderRadius: 27,
+                          height: 62,
+                          padding: "0 30px",
+                          borderRadius: 31,
                           border: "none",
                           background: "linear-gradient(145deg, #D45B8B, #B83D6D)",
                           color: C.white,
-                          fontSize: 16,
+                          fontSize: 18,
                           fontWeight: 700,
                           cursor: "pointer",
                           boxShadow: "0 12px 26px rgba(200,80,127,0.30)",
@@ -578,18 +578,18 @@ export default function SkincareScreen() {
                           disabled={busy === a.id}
                           onClick={() => callClient(a)}
                           style={{
-                            height: 50,
-                            padding: "0 18px",
-                            borderRadius: 25,
+                            height: 58,
+                            padding: "0 22px",
+                            borderRadius: 29,
                             border: `1px solid ${C.accent}`,
                             background: C.white,
                             color: C.accent,
-                            fontSize: 14.5,
+                            fontSize: 16.5,
                             fontWeight: 700,
                             cursor: "pointer",
                             display: "inline-flex",
                             alignItems: "center",
-                            gap: 6,
+                            gap: 8,
                             opacity: busy === a.id ? 0.5 : 1,
                           }}
                         >
@@ -602,13 +602,13 @@ export default function SkincareScreen() {
                             disabled={busy === a.id || selectedRunning.length > 0}
                             onClick={() => startSession(a, selected.id)}
                             style={{
-                              height: 52,
-                              padding: "0 24px",
-                              borderRadius: 26,
+                              height: 60,
+                              padding: "0 28px",
+                              borderRadius: 30,
                               border: "none",
                               background: "linear-gradient(145deg, #8B5498, #6C3A78)",
                               color: C.white,
-                              fontSize: 15.5,
+                              fontSize: 17.5,
                               fontWeight: 700,
                               cursor: "pointer",
                               boxShadow: "0 12px 24px rgba(123,70,135,0.28)",
