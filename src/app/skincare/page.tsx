@@ -101,6 +101,8 @@ export default function SkincareScreen() {
   const [err, setErr] = useState("");
   const [noteAppt, setNoteAppt] = useState<Appointment | null>(null);
   const [noteText, setNoteText] = useState("");
+  const [rxText, setRxText] = useState("");
+  const [savingNote, setSavingNote] = useState(false);
   const [, tick] = useState(0);
 
   const load = useCallback(async () => {
@@ -178,6 +180,27 @@ export default function SkincareScreen() {
       });
       if (error) throw error;
     });
+
+  const saveNote = async () => {
+    if (!noteAppt) return;
+    setSavingNote(true);
+    setErr("");
+    try {
+      // @ts-expect-error RPC added via SQL migration
+      const { error } = await supabase.rpc("skincare_save_note", {
+        p_appointment_id: noteAppt.id,
+        p_note: noteText,
+        p_prescription: rxText || null,
+      });
+      if (error) throw error;
+      setNoteAppt(null);
+      await load();
+    } catch (e) {
+      setErr(bookingError(e));
+    } finally {
+      setSavingNote(false);
+    }
+  };
 
   const waitingAll = list.filter((a) => a.status === "checked_in");
   const runningAll = list.filter((a) => a.status === "in_session");
@@ -417,56 +440,32 @@ export default function SkincareScreen() {
 
                       <SessionTimer a={a} />
 
-                      {a.patient_id ? (
-                        <Link
-                          href={`${R.W_SessionNote}?appointment=${a.id}&patient=${a.patient_id}`}
-                          style={{
-                            height: 50,
-                            padding: "0 20px",
-                            borderRadius: 25,
-                            border: "none",
-                            background: C.white,
-                            color: C.accent,
-                            fontSize: 14.5,
-                            fontWeight: 700,
-                            cursor: "pointer",
-                            boxShadow: SHB,
-                            display: "inline-flex",
-                            alignItems: "center",
-                            gap: 8,
-                            textDecoration: "none",
-                          }}
-                        >
-                          <Icon name="edit" size={16} color={C.accent} />
-                          ملاحظات الجلسة والوصفة
-                        </Link>
-                      ) : (
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setNoteAppt(a);
-                            setNoteText(a.note ?? "");
-                          }}
-                          style={{
-                            height: 50,
-                            padding: "0 20px",
-                            borderRadius: 25,
-                            border: "none",
-                            background: C.white,
-                            color: C.accent,
-                            fontSize: 14.5,
-                            fontWeight: 700,
-                            cursor: "pointer",
-                            boxShadow: SHB,
-                            display: "inline-flex",
-                            alignItems: "center",
-                            gap: 8,
-                          }}
-                        >
-                          <Icon name="edit" size={16} color={C.accent} />
-                          ملاحظة الجلسة
-                        </button>
-                      )}
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setNoteAppt(a);
+                          setNoteText(a.note ?? "");
+                          setRxText("");
+                        }}
+                        style={{
+                          height: 50,
+                          padding: "0 20px",
+                          borderRadius: 25,
+                          border: "none",
+                          background: C.white,
+                          color: C.accent,
+                          fontSize: 14.5,
+                          fontWeight: 700,
+                          cursor: "pointer",
+                          boxShadow: SHB,
+                          display: "inline-flex",
+                          alignItems: "center",
+                          gap: 8,
+                        }}
+                      >
+                        <Icon name="edit" size={16} color={C.accent} />
+                        ملاحظات الجلسة والوصفة
+                      </button>
 
                       <button
                         type="button"
@@ -649,20 +648,41 @@ export default function SkincareScreen() {
         </>
       )}
 
-      {/* Quick Session Note Modal */}
+      {/* Session Note & Prescription Modal (no login required) */}
       {noteAppt && (
         <Modal
           open
           onClose={() => setNoteAppt(null)}
-          title={`ملاحظة الجلسة — ${personName(noteAppt)}`}
-          width={480}
+          title={`ملاحظات الجلسة والوصفة — ${personName(noteAppt)}`}
+          width={520}
         >
           <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
+            <label style={{ fontSize: 13.5, fontWeight: 700, color: C.ink }}>
+              ملاحظات الجلسة
+            </label>
             <textarea
-              rows={4}
+              rows={3}
               value={noteText}
               onChange={(e) => setNoteText(e.target.value)}
-              placeholder="اكتبي ملاحظة سريعة حول الجلسة..."
+              placeholder="اكتبي ملاحظات الجلسة..."
+              style={{
+                width: "100%",
+                borderRadius: 16,
+                border: "1px solid #EADCF0",
+                padding: 12,
+                fontSize: 14,
+                fontFamily: "inherit",
+                resize: "vertical",
+              }}
+            />
+            <label style={{ fontSize: 13.5, fontWeight: 700, color: C.ink }}>
+              الوصفة الطبية / التوصيات
+            </label>
+            <textarea
+              rows={3}
+              value={rxText}
+              onChange={(e) => setRxText(e.target.value)}
+              placeholder="اكتبي الوصفة أو التوصيات للعميلة..."
               style={{
                 width: "100%",
                 borderRadius: 16,
@@ -678,9 +698,9 @@ export default function SkincareScreen() {
                 type="button"
                 onClick={() => setNoteAppt(null)}
                 style={{
-                  height: 40,
-                  padding: "0 16px",
-                  borderRadius: 20,
+                  height: 44,
+                  padding: "0 18px",
+                  borderRadius: 22,
                   border: "1px solid #EADCF0",
                   background: C.white,
                   color: C.sub,
@@ -688,7 +708,25 @@ export default function SkincareScreen() {
                   cursor: "pointer",
                 }}
               >
-                إغلاق
+                إلغاء
+              </button>
+              <button
+                type="button"
+                disabled={savingNote}
+                onClick={saveNote}
+                style={{
+                  height: 44,
+                  padding: "0 22px",
+                  borderRadius: 22,
+                  border: "none",
+                  background: C.accent,
+                  color: C.white,
+                  fontWeight: 700,
+                  cursor: "pointer",
+                  opacity: savingNote ? 0.6 : 1,
+                }}
+              >
+                {savingNote ? "جاري الحفظ..." : "حفظ"}
               </button>
             </div>
           </div>
