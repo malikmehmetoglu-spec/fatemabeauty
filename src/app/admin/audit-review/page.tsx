@@ -2,7 +2,7 @@
 
 import { useMemo, useState } from "react";
 import { AdminShell } from "@/components/shell";
-import { DataTable, EmptyState, ErrorNote, GhostButton, Kpi, Loading, Modal, Select, SubmitButton, Tag, TextInput } from "@/components/ui";
+import { DataTable, EmptyState, ErrorNote, GhostButton, Kpi, Loading, Modal, NumberInput, Select, SubmitButton, Tag, TextInput } from "@/components/ui";
 import { invalidate, useQuery } from "@/lib/db/query";
 import { dateOfKey } from "@/lib/db/appointments";
 import { listServices, priceLabel } from "@/lib/db/catalog";
@@ -86,6 +86,9 @@ export default function AuditReviewPage() {
   const [editProdTarget, setEditProdTarget] = useState<InvoiceRow | null>(null);
   const [prodAction, setProdAction] = useState<"replace" | "return">("replace");
   const [newProdKey, setNewProdKey] = useState("");
+  const [discTarget, setDiscTarget] = useState<InvoiceRow | null>(null);
+  const [discAmount, setDiscAmount] = useState("");
+  const [discReason, setDiscReason] = useState("");
 
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
@@ -142,6 +145,40 @@ export default function AuditReviewPage() {
     setProdAction("replace");
     setNewProdKey(sellables.data?.products?.[0]?.key ?? "");
     setErr("");
+  }
+
+  function openDiscount(inv: InvoiceRow) {
+    setDiscTarget(inv);
+    setDiscAmount(inv.discount > 0 ? String(inv.discount) : "");
+    setDiscReason("");
+    setErr("");
+  }
+
+  async function handleSaveDiscount() {
+    if (!discTarget) return;
+    const sub = discTarget.subtotal ?? discTarget.total;
+    const amt = Math.round(Number(discAmount));
+    if (discAmount.trim() === "" || Number.isNaN(amt) || amt < 0 || amt > sub) {
+      setErr(`قيمة الخصم يجب أن تكون بين 0 و ${money(sub)}.`);
+      return;
+    }
+    setBusy(true);
+    setErr("");
+    try {
+      // @ts-expect-error RPC added via SQL migration
+      const { error } = await supabase.rpc("audit_apply_invoice_discount", {
+        p_invoice: discTarget.id,
+        p_discount: amt,
+        p_reason: discReason.trim() || null,
+      });
+      if (error) throw new Error(error.message);
+      invalidateAll();
+      setDiscTarget(null);
+    } catch (e) {
+      setErr(financeError(e));
+    } finally {
+      setBusy(false);
+    }
   }
 
   async function handleVoid() {
@@ -223,10 +260,18 @@ export default function AuditReviewPage() {
           invoiceTitle(i),
           <span key="t" className="latin">{clock(i.created_at)}</span>,
           PAY_LABEL[i.method] ?? i.method,
-          <b key="m" style={{ color: i.void ? C.sub2 : C.accent, textDecoration: i.void ? "line-through" : "none" }}>{money(i.total)}</b>,
+          <div key="m" style={{ display: "flex", flexDirection: "column", gap: 2 }}>
+            <b style={{ color: i.void ? C.sub2 : C.accent, textDecoration: i.void ? "line-through" : "none" }}>{money(i.total)}</b>
+            {!i.void && i.discount > 0 && <span style={{ fontSize: 11, color: "#8A5A12" }}>خصم {money(i.discount)}</span>}
+          </div>,
           i.void ? <Tag key="s" kind="gray">ملغاة</Tag> : i.paid ? <Tag key="s" kind="green">مدفوعة</Tag> : <Tag key="s" kind="amber">غير مدفوعة</Tag>,
           !i.void ? (
             <div key="v" style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
+              {i.method !== "package" && (
+                <GhostButton color="#8A5A12" onClick={() => openDiscount(i)}>
+                  خصم
+                </GhostButton>
+              )}
               <GhostButton color={C.accent} onClick={() => (isService ? openServiceEdit(i) : openProductEdit(i))}>
                 تعديل
               </GhostButton>
@@ -504,6 +549,39 @@ export default function AuditReviewPage() {
               }))}
             />
           )}
+          {err && <ErrorNote>{err}</ErrorNote>}
+        </Modal>
+      )}
+      {discTarget && (
+        <Modal
+          open
+          onClose={() => setDiscTarget(null)}
+          title={`تطبيق خصم على الفاتورة ${discTarget.no} — ${customerName(discTarget)}`}
+          width={480}
+          footer={
+            <>
+              <SubmitButton busy={busy} onClick={handleSaveDiscount}>حفظ الخصم وتحديث المالية</SubmitButton>
+              <GhostButton onClick={() => setDiscTarget(null)}>إغلاق</GhostButton>
+            </>
+          }
+        >
+          <div style={{ display: "flex", justifyContent: "space-between", fontSize: 13.5, color: C.sub2, padding: "8px 12px", borderRadius: 12, background: "#FAF6FC" }}>
+            <span>المجموع الأصلي: <b>{money(discTarget.subtotal ?? discTarget.total)}</b></span>
+            <span>الصافي بعد الخصم: <b style={{ color: C.accent }}>{money(Math.max(0, (discTarget.subtotal ?? discTarget.total) - Math.round(Number(discAmount) || 0)))}</b></span>
+          </div>
+          <NumberInput
+            label="قيمة الخصم (ل.س)"
+            required
+            value={discAmount}
+            onChange={setDiscAmount}
+            suffix="ل.س"
+          />
+          <TextInput
+            label="سبب الخصم (اختياري)"
+            value={discReason}
+            onChange={setDiscReason}
+            placeholder="مثلاً: خصم خاص للعميلة أو تصحيح سعر"
+          />
           {err && <ErrorNote>{err}</ErrorNote>}
         </Modal>
       )}
