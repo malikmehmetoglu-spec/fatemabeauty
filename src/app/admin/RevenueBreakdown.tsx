@@ -12,6 +12,7 @@ type ItemRow = {
   label: string;
   qty: number;
   unit_price: number;
+  invoices: { subtotal: number | null; total: number } | null;
 };
 
 type Filter = "all" | "service" | "product";
@@ -26,13 +27,20 @@ async function fetchDayItems(day: string): Promise<ItemRow[]> {
   const rows = must(
     await supabase
       .from("invoice_items")
-      .select("kind, label, qty, unit_price, invoices!inner(created_at, void)")
+      .select("kind, label, qty, unit_price, invoices!inner(created_at, void, subtotal, total)")
       .eq("invoices.void", false)
       .gte("invoices.created_at", r.from)
       .lt("invoices.created_at", r.to),
   );
   return (rows ?? []) as unknown as ItemRow[];
 }
+
+const netItemAmount = (x: ItemRow) => {
+  const gross = x.qty * x.unit_price;
+  const sub = x.invoices?.subtotal ?? 0;
+  const tot = x.invoices?.total ?? gross;
+  return sub > 0 ? Math.round((gross * tot) / sub) : gross;
+};
 
 export function RevenueBreakdown({ day, isToday }: { day: string; isToday: boolean }) {
   const [filter, setFilter] = useState<Filter>("all");
@@ -41,8 +49,8 @@ export function RevenueBreakdown({ day, isToday }: { day: string; isToday: boole
 
   const svcItems = items.filter((x) => x.kind !== "product");
   const prodItems = items.filter((x) => x.kind === "product");
-  const svcTotal = svcItems.reduce((s, x) => s + x.qty * x.unit_price, 0);
-  const prodTotal = prodItems.reduce((s, x) => s + x.qty * x.unit_price, 0);
+  const svcTotal = svcItems.reduce((s, x) => s + netItemAmount(x), 0);
+  const prodTotal = prodItems.reduce((s, x) => s + netItemAmount(x), 0);
   const grandTotal = svcTotal + prodTotal;
 
   const shown = filter === "all" ? items : filter === "service" ? svcItems : prodItems;
@@ -51,7 +59,7 @@ export function RevenueBreakdown({ day, isToday }: { day: string; isToday: boole
     const k = `${x.kind ?? "service"}:${x.label}`;
     const cur = byLabel.get(k) ?? { name: x.label, kind: x.kind ?? "service", count: 0, total: 0 };
     cur.count += x.qty;
-    cur.total += x.qty * x.unit_price;
+    cur.total += netItemAmount(x);
     byLabel.set(k, cur);
   }
   const rows = [...byLabel.values()].sort((a, b) => b.total - a.total);

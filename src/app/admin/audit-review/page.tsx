@@ -8,7 +8,7 @@ import { invalidate, useQuery } from "@/lib/db/query";
 import { dateOfKey } from "@/lib/db/appointments";
 import { listServices, priceLabel } from "@/lib/db/catalog";
 import { levelsOf, listLevels } from "@/lib/db/levels";
-import { customerName, financeError, invoiceTitle, listSellables, PAY_LABEL, type InvoiceRow } from "@/lib/db/finance";
+import { customerName, financeError, invoiceTitle, listSellables, PAY_LABEL, useLiveFinance, type InvoiceRow } from "@/lib/db/finance";
 import { permsOf } from "@/lib/permissions";
 import { useSession } from "@/lib/supabase/session";
 import { supabase } from "@/lib/supabase/client";
@@ -74,6 +74,7 @@ const invalidateAll = () => {
 };
 
 export default function AuditReviewPage() {
+  useLiveFinance("audit-finance");
   const { staff } = useSession();
   const isAdmin = staff?.role === "owner" || staff?.role === "admin";
   const perms = staff ? permsOf({ role: staff.role, permissions: staff.permissions }) : new Set();

@@ -10,6 +10,7 @@ import { useQuery } from "@/lib/db/query";
 import { listDevices, listRooms } from "@/lib/db/catalog";
 import { isLow, listInventory } from "@/lib/db/products";
 import { dateOfKey, getHours, listRange, personName, revenueToday, STATUS_KIND, STATUS_LABEL, timeOf, useLiveAppointments } from "@/lib/db/appointments";
+import { useLiveFinance } from "@/lib/db/finance";
 import { arDate, clock, dayKey, money } from "@/lib/format";
 import { useSession } from "@/lib/supabase/session";
 import css from "./calendar/appts.module.css";
@@ -36,6 +37,7 @@ function Head({ title, sub, right }: { title: string; sub?: string; right?: Reac
 
 export default function DashboardPage() {
   useLiveAppointments("dashboard");
+  useLiveFinance("dashboard-finance");
   const { staff } = useSession();
   const realToday = dayKey();
   const [day, setDay] = useState(realToday);
@@ -78,6 +80,11 @@ export default function DashboardPage() {
 
   const queue = [...checkedIn].sort((a, b) => (a.checked_in_at ?? a.starts_at).localeCompare(b.checked_in_at ?? b.starts_at)).slice(0, 5);
   const nextList = queue.length ? queue : upcoming.filter((a) => new Date(a.starts_at).getTime() >= nowMs - 15 * 60000).slice(0, 5);
+
+  const bySvc = new Map<string, { name: string; count: number; total: number }>();
+  done.forEach((a) => { const k = a.service_key; const e = bySvc.get(k) ?? { name: a.service?.short_name ?? k, count: 0, total: 0 }; e.count++; e.total += a.price; bySvc.set(k, e); });
+  const svcRows = [...bySvc.values()].sort((a, b) => b.total - a.total);
+  const svcMax = Math.max(1, ...svcRows.map((r) => r.total));
 
   const low = (stock.data ?? []).filter(isLow).length;
   const devDue = (devices.data ?? []).filter((d) => d.in_maintenance || (d.next_service_at && d.next_service_at <= today));

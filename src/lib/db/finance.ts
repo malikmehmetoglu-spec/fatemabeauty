@@ -5,9 +5,10 @@
  * Invoices are created only through the `create_invoice` rpc (one transaction: items, product stock, package session,
  * discount rule from settings.policies, payments). Reusable by the kiosk cashier (T_Cashier).
  */
+import { useEffect } from "react";
 import { supabase, type Tables } from "@/lib/supabase/client";
 import { dayKey, dayRange, money } from "@/lib/format";
-import { invalidate, must } from "./query";
+import { invalidate, must, revalidate } from "./query";
 
 /** Like must(), for list queries: never null. */
 function rows<T>(res: { data: T[] | null; error: { message: string } | null }): T[] {
@@ -418,3 +419,19 @@ export function sumBy<T>(rows: T[], key: (r: T) => string, val: (r: T) => number
 }
 /** Damascus day key of a timestamp. */
 export const dayOf = (ts: string) => dayKey(new Date(ts));
+
+/** Instant Realtime sync across Dashboard, Audit Review, and Finance whenever invoices, payments, or expenses change. */
+export function useLiveFinance(channel: string) {
+  useEffect(() => {
+    const sync = () => {
+      ["audit", "finance", "invoices", "appointments"].forEach(revalidate);
+    };
+    const ch = supabase
+      .channel(channel)
+      .on("postgres_changes", { event: "*", schema: "public", table: "invoices" }, sync)
+      .on("postgres_changes", { event: "*", schema: "public", table: "invoice_payments" }, sync)
+      .on("postgres_changes", { event: "*", schema: "public", table: "expenses" }, sync)
+      .subscribe();
+    return () => { supabase.removeChannel(ch); };
+  }, [channel]);
+}
