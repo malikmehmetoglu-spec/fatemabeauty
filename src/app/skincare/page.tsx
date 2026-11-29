@@ -123,6 +123,7 @@ export default function SkincareScreen() {
   const [err, setErr] = useState("");
   const [noteAppt, setNoteAppt] = useState<Appointment | null>(null);
   const [noteText, setNoteText] = useState("");
+  const [routineText, setRoutineText] = useState("");
   const [rxText, setRxText] = useState("");
   const [savingNote, setSavingNote] = useState(false);
   const [, tick] = useState(0);
@@ -225,6 +226,7 @@ export default function SkincareScreen() {
         p_appointment_id: noteAppt.id,
         p_note: noteText,
         p_prescription: rxText || null,
+        p_routine: routineText || null,
       });
       if (error) throw error;
       setNoteAppt(null);
@@ -479,6 +481,7 @@ export default function SkincareScreen() {
                         onClick={() => {
                           setNoteAppt(a);
                           setNoteText(a.note ?? "");
+                          setRoutineText("");
                           setRxText("");
                         }}
                         style={{
@@ -498,7 +501,7 @@ export default function SkincareScreen() {
                         }}
                       >
                         <Icon name="edit" size={16} color={C.accent} />
-                        ملاحظات الجلسة والوصفة
+                        ملاحظات الجلسة والروتين والوصفة
                       </button>
 
                       <button
@@ -682,17 +685,17 @@ export default function SkincareScreen() {
         </>
       )}
 
-      {/* Session Note & Prescription Modal (no login required) */}
+      {/* Session Note, Routine & Prescription Modal (no login required) */}
       {noteAppt && (
         <Modal
           open
           onClose={() => setNoteAppt(null)}
-          title={`ملاحظات الجلسة والوصفة — ${personName(noteAppt)}`}
-          width={520}
+          title={`ملاحظات الجلسة والروتين والوصفة — ${personName(noteAppt)}`}
+          width={680}
         >
-          <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
-            <label style={{ fontSize: 13.5, fontWeight: 700, color: C.ink }}>
-              ملاحظات الجلسة
+          <div style={{ display: "flex", flexDirection: "column", gap: 14 }}>
+            <label style={{ fontSize: 15, fontWeight: 700, color: C.ink }}>
+              1. ملاحظات الجلسة (استجابة البشرة، تفاصيل الجلسة)
             </label>
             <textarea
               rows={3}
@@ -703,41 +706,60 @@ export default function SkincareScreen() {
                 width: "100%",
                 borderRadius: 16,
                 border: "1px solid #EADCF0",
-                padding: 12,
-                fontSize: 14,
+                padding: 14,
+                fontSize: 15,
                 fontFamily: "inherit",
                 resize: "vertical",
               }}
             />
-            <label style={{ fontSize: 13.5, fontWeight: 700, color: C.ink }}>
-              الوصفة الطبية / التوصيات
+            <label style={{ fontSize: 15, fontWeight: 700, color: C.ink }}>
+              2. الروتين المنزلي (الصباحي والمسائي)
+            </label>
+            <textarea
+              rows={3}
+              value={routineText}
+              onChange={(e) => setRoutineText(e.target.value)}
+              placeholder="اكتبي الروتين الصباحي والمسائي للعميلة..."
+              style={{
+                width: "100%",
+                borderRadius: 16,
+                border: "1px solid #EADCF0",
+                padding: 14,
+                fontSize: 15,
+                fontFamily: "inherit",
+                resize: "vertical",
+              }}
+            />
+            <label style={{ fontSize: 15, fontWeight: 700, color: C.ink }}>
+              3. الوصفة الطبية / المنتجات الموصى بها
             </label>
             <textarea
               rows={3}
               value={rxText}
               onChange={(e) => setRxText(e.target.value)}
-              placeholder="اكتبي الوصفة أو التوصيات للعميلة..."
+              placeholder="اكتبي الوصفة أو المنتجات الموصى بها..."
               style={{
                 width: "100%",
                 borderRadius: 16,
                 border: "1px solid #EADCF0",
-                padding: 12,
-                fontSize: 14,
+                padding: 14,
+                fontSize: 15,
                 fontFamily: "inherit",
                 resize: "vertical",
               }}
             />
-            <div style={{ display: "flex", justifyContent: "flex-end", gap: 8 }}>
+            <div style={{ display: "flex", justifyContent: "flex-end", gap: 10, marginTop: 4 }}>
               <button
                 type="button"
                 onClick={() => setNoteAppt(null)}
                 style={{
-                  height: 44,
-                  padding: "0 18px",
-                  borderRadius: 22,
+                  height: 50,
+                  padding: "0 22px",
+                  borderRadius: 25,
                   border: "1px solid #EADCF0",
                   background: C.white,
                   color: C.sub,
+                  fontSize: 15,
                   fontWeight: 700,
                   cursor: "pointer",
                 }}
@@ -749,18 +771,19 @@ export default function SkincareScreen() {
                 disabled={savingNote}
                 onClick={saveNote}
                 style={{
-                  height: 44,
-                  padding: "0 22px",
-                  borderRadius: 22,
+                  height: 50,
+                  padding: "0 28px",
+                  borderRadius: 25,
                   border: "none",
                   background: C.accent,
                   color: C.white,
+                  fontSize: 15,
                   fontWeight: 700,
                   cursor: "pointer",
                   opacity: savingNote ? 0.6 : 1,
                 }}
               >
-                {savingNote ? "جاري الحفظ..." : "حفظ"}
+                {savingNote ? "جاري الحفظ..." : "حفظ الكل"}
               </button>
             </div>
           </div>
