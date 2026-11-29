@@ -2,7 +2,7 @@
 
 import { useMemo, useState } from "react";
 import { AdminShell } from "@/components/shell";
-import { DataTable, EmptyState, ErrorNote, GhostButton, Kpi, Loading, Modal, NumberInput, Select, SubmitButton, Tag, TextInput } from "@/components/ui";
+import { DataTable, EmptyState, ErrorNote, GhostButton, Icon, Kpi, Loading, Modal, NumberInput, Select, SubmitButton, Tag, TextInput } from "@/components/ui";
 import { invalidate, useQuery } from "@/lib/db/query";
 import { dateOfKey } from "@/lib/db/appointments";
 import { listServices, priceLabel } from "@/lib/db/catalog";
@@ -252,8 +252,10 @@ export default function AuditReviewPage() {
     if (rows.length === 0) return <EmptyState icon="receipt" title={emptyTitle} text="لا توجد فواتير في هذا اليوم." />;
     return (
       <DataTable
+        minWidth={1100}
+        rowHeight={58}
         headers={["رقم الفاتورة", "العميلة", "التفاصيل", "الوقت", "الطريقة", "المبلغ", "الحالة", ""]}
-        widths={[0.8, 1.2, 1.6, 0.6, 0.7, 0.9, 0.8, 1.5]}
+        widths={[0.8, 1.15, 1.35, 0.55, 0.65, 0.85, 0.7, 2.45]}
         rows={rows.map((i) => [
           <span key="no" className="latin">{i.no}</span>,
           <b key="c">{customerName(i)}</b>,
@@ -266,18 +268,12 @@ export default function AuditReviewPage() {
           </div>,
           i.void ? <Tag key="s" kind="gray">ملغاة</Tag> : i.paid ? <Tag key="s" kind="green">مدفوعة</Tag> : <Tag key="s" kind="amber">غير مدفوعة</Tag>,
           !i.void ? (
-            <div key="v" style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
+            <div key="v" style={{ display: "flex", alignItems: "center", justifyContent: "flex-end", gap: 6, flexWrap: "nowrap", width: "100%" }}>
               {i.method !== "package" && (
-                <GhostButton color="#8A5A12" onClick={() => openDiscount(i)}>
-                  خصم
-                </GhostButton>
+                <RowBtn icon="percent" label="خصم" color="#8A5A12" bg="#FFFDF8" border="#EAD8B4" onClick={() => openDiscount(i)} />
               )}
-              <GhostButton color={C.accent} onClick={() => (isService ? openServiceEdit(i) : openProductEdit(i))}>
-                تعديل
-              </GhostButton>
-              <GhostButton color={C.danger} onClick={() => { setVoidTarget(i); setVoidReason(""); setErr(""); }}>
-                تراجع / إلغاء
-              </GhostButton>
+              <RowBtn icon="edit" label="تعديل" color={C.accent} bg={C.white} border="#EADCF0" onClick={() => (isService ? openServiceEdit(i) : openProductEdit(i))} />
+              <RowBtn icon="refresh" label="تراجع / إلغاء" color={C.danger} bg="#FFF9FB" border="#F2D2DF" onClick={() => { setVoidTarget(i); setVoidReason(""); setErr(""); }} />
             </div>
           ) : (
             <span key="v" style={{ fontSize: 12, color: C.sub2 }}>{i.note || "—"}</span>
@@ -586,5 +582,47 @@ export default function AuditReviewPage() {
         </Modal>
       )}
     </AdminShell>
+  );
+}
+
+function RowBtn({
+  icon,
+  label,
+  onClick,
+  color = C.accent,
+  bg = C.white,
+  border = "#EADCF0",
+}: {
+  icon: string;
+  label: string;
+  onClick: () => void;
+  color?: string;
+  bg?: string;
+  border?: string;
+}) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      style={{
+        height: 32,
+        padding: "0 11px",
+        borderRadius: 16,
+        border: `1px solid ${border}`,
+        background: bg,
+        fontSize: 12.5,
+        fontWeight: 600,
+        color,
+        display: "inline-flex",
+        alignItems: "center",
+        gap: 5,
+        whiteSpace: "nowrap",
+        flexShrink: 0,
+        boxShadow: "0 2px 6px rgba(123,70,135,0.05)",
+      }}
+    >
+      <Icon name={icon} color={color} size={13.5} stroke={2} />
+      {label}
+    </button>
   );
 }
