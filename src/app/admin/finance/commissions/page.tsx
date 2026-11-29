@@ -58,9 +58,64 @@ export default function CommissionsPage() {
   const totalSales = rows.reduce((n, x) => n + x.sales, 0);
 
   function printReport(row: SpecRow) {
-    flushSync(() => setPrinting(row));
-    window.print();
-    setPrinting(null);
+    const w = window.open("", "_blank", "width=840,height=900");
+    if (!w) {
+      flushSync(() => setPrinting(row));
+      window.print();
+      setPrinting(null);
+      return;
+    }
+    const esc = (s: string) => s.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]!));
+    const trs = row.inv.map((i, idx) => {
+      const dt = i.appointments?.starts_at ?? i.created_at;
+      const client = i.appointments?.patients?.name || i.appointments?.walk_in_name || "—";
+      return `
+      <tr>
+        <td>${idx + 1}</td>
+        <td>${esc(arDate(new Date(dt), { year: true }))}</td>
+        <td>${esc(clock(dt))}</td>
+        <td>${esc(client)}</td>
+        <td>${esc(money(i.total))}</td>
+        <td><b>${esc(money(Math.round((i.total * row.pct) / 100)))}</b></td>
+      </tr>`;
+    }).join("");
+    w.document.write(`<!doctype html>
+<html dir="rtl" lang="ar">
+<head>
+  <meta charset="utf-8" />
+  <title>تقرير عمولات — ${esc(row.s.name)}</title>
+  <style>
+    body { font-family: system-ui, -apple-system, sans-serif; padding: 28px; color: #1a1020; margin: 0; }
+    h1 { font-size: 20px; margin: 0 0 6px; }
+    .sub { font-size: 13px; color: #555; margin-bottom: 18px; }
+    .cards { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; margin-bottom: 18px; }
+    .card { padding: 10px 12px; border: 1px solid #ddd; border-radius: 10px; }
+    .card small { display: block; font-size: 11px; color: #666; margin-bottom: 4px; }
+    table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+    th, td { padding: 8px 6px; border-bottom: 1px solid #eee; text-align: right; }
+    th { border-bottom: 2px solid #ccc; }
+  </style>
+</head>
+<body>
+  <h1>تقرير عمولات الأخصائية — ${esc(row.s.name)}</h1>
+  <div class="sub">الفترة: ${esc(rangeLabel)} · تاريخ الطباعة: ${esc(arDate(new Date(), { year: true }))}</div>
+  <div class="cards">
+    <div class="card"><small>الأخصائية</small><b>${esc(row.s.name)}</b></div>
+    <div class="card"><small>عدد الجلسات</small><b>${row.inv.length}</b></div>
+    <div class="card"><small>قيمة الجلسات</small><b>${esc(money(row.sales))}</b></div>
+    <div class="card"><small>العمولة (${row.pct}%)</small><b>${esc(money(Math.round((row.sales * row.pct) / 100)))}</b></div>
+  </div>
+  <table>
+    <thead>
+      <tr><th>#</th><th>التاريخ</th><th>التوقيت</th><th>اسم العميلة</th><th>قيمة الجلسة</th><th>العمولة (${row.pct}%)</th></tr>
+    </thead>
+    <tbody>${trs}</tbody>
+  </table>
+</body>
+</html>`);
+    w.document.close();
+    w.focus();
+    setTimeout(() => { w.print(); w.close(); }, 250);
   }
 
   return (
