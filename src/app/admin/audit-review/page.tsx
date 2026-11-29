@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useMemo, useState } from "react";
 import { AdminShell } from "@/components/shell";
 import { DataTable, EmptyState, ErrorNote, GhostButton, Icon, Kpi, Loading, Modal, NumberInput, Select, SubmitButton, Tag, TextInput } from "@/components/ui";
@@ -38,12 +39,34 @@ type AuditSpec = {
   is_consultant: boolean;
 };
 
+type AuditExpense = {
+  id: string;
+  category: string;
+  label: string;
+  amount: number;
+  spent_on: string;
+  note: string | null;
+  from_cash_box: boolean;
+  created_at: string;
+  staff_name: string | null;
+};
+
+type CashSummary = {
+  service_cash: number;
+  product_cash: number;
+  debt_cash: number;
+  expenses_total: number;
+  expenses_till: number;
+};
+
 type AuditPayload = {
   day: string;
   specialists: AuditSpec[];
   appointments: AuditAppt[];
   service_invoices: InvoiceRow[];
   product_invoices: InvoiceRow[];
+  expenses: AuditExpense[];
+  cash_summary: CashSummary;
 };
 
 const invalidateAll = () => {
@@ -57,6 +80,7 @@ export default function AuditReviewPage() {
 
   const canSeeServices = isAdmin || staff?.role === "reception" || perms.has("calendar") || perms.has("reports");
   const canSeeProducts = isAdmin || staff?.role === "accountant" || perms.has("cashier") || perms.has("pos") || perms.has("finance") || perms.has("reports");
+  const canRecordExpenses = isAdmin || staff?.role === "reception" || perms.has("finance");
 
   const realToday = dayKey();
   const [day, setDay] = useState(realToday);
@@ -99,6 +123,8 @@ export default function AuditReviewPage() {
   const appointments = auditQ.data?.appointments ?? [];
   const serviceInvs = auditQ.data?.service_invoices ?? [];
   const productInvs = auditQ.data?.product_invoices ?? [];
+  const expenses = auditQ.data?.expenses ?? [];
+  const cashSummary = auditQ.data?.cash_summary ?? { service_cash: 0, product_cash: 0, debt_cash: 0, expenses_total: 0, expenses_till: 0 };
 
   const { specCards, unassignedCard } = useMemo(() => {
     const activeAppts = appointments.filter((a) => a.status !== "cancelled");
@@ -128,6 +154,11 @@ export default function AuditReviewPage() {
   const maxTotal = Math.max(1, ...specCards.map((x) => x.total), unassignedCard?.total ?? 0);
   const activeServiceTotal = serviceInvs.filter((i) => !i.void).reduce((s, i) => s + i.total, 0);
   const activeProductTotal = productInvs.filter((i) => !i.void).reduce((s, i) => s + i.total, 0);
+  const visibleCashIn =
+    (canSeeServices ? cashSummary.service_cash : 0) +
+    (canSeeProducts ? cashSummary.product_cash : 0) +
+    cashSummary.debt_cash;
+  const expectedCashInDrawer = visibleCashIn - cashSummary.expenses_till;
 
   const editLvls = useMemo(() => levelsOf(levels.data, editSvcKey), [levels.data, editSvcKey]);
 
@@ -307,12 +338,35 @@ export default function AuditReviewPage() {
       }
     >
       <div className="adm-row">
+        <Kpi
+          dark
+          label="صافي الكاش المتوقع في الصندوق"
+          value={money(expectedCashInDrawer)}
+          sub={`نقدي ${money(visibleCashIn)} − من الصندوق ${money(cashSummary.expenses_till)}`}
+          icon="cash"
+        />
         {canSeeServices && (
-          <Kpi dark label="فواتير الخدمات والجلسات" value={money(activeServiceTotal)} sub={`${serviceInvs.filter((i) => !i.void).length} فاتورة`} icon="receipt" />
+          <Kpi
+            label="فواتير الخدمات والجلسات"
+            value={money(activeServiceTotal)}
+            sub={`${serviceInvs.filter((i) => !i.void).length} فاتورة · نقدي ${money(cashSummary.service_cash)}`}
+            icon="receipt"
+          />
         )}
         {canSeeProducts && (
-          <Kpi label="فواتير مبيعات المستحضرات" value={money(activeProductTotal)} sub={`${productInvs.filter((i) => !i.void).length} فاتورة`} icon="bag" />
+          <Kpi
+            label="فواتير مبيعات المستحضرات"
+            value={money(activeProductTotal)}
+            sub={`${productInvs.filter((i) => !i.void).length} فاتورة · نقدي ${money(cashSummary.product_cash)}`}
+            icon="bag"
+          />
         )}
+        <Kpi
+          label="المصروفات والسحوبات"
+          value={money(cashSummary.expenses_total)}
+          sub={`${expenses.length} بنود · من الصندوق ${money(cashSummary.expenses_till)}`}
+          icon="wallet"
+        />
         {canSeeServices && (
           <Kpi label="إجمالي مواعيد اليوم" value={appointments.filter((a) => a.status !== "cancelled").length} sub={`${specCards.length} أخصائيات`} icon="users" />
         )}
@@ -443,6 +497,59 @@ export default function AuditReviewPage() {
               {renderInvoiceTable(productInvs, "لا فواتير مستحضرات في هذا اليوم", false)}
             </section>
           )}
+
+          <section style={{ display: "flex", flexDirection: "column", gap: 10 }}>
+            <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 10, flexWrap: "wrap" }}>
+              <h2 style={{ fontSize: 16, fontWeight: 700, color: C.ink, margin: 0 }}>
+                مصروفات وسحوبات اليوم
+                <span style={{ fontSize: 13, fontWeight: 600, color: C.sub2, marginInlineStart: 10 }}>
+                  (الإجمالي: <span className="latin">{money(cashSummary.expenses_total)}</span> · من الصندوق:{" "}
+                  <span className="latin">{money(cashSummary.expenses_till)}</span>)
+                </span>
+              </h2>
+              {canRecordExpenses && activeDay === realToday && (
+                <Link
+                  href="/admin/audit-review/expenses"
+                  style={{
+                    height: 36,
+                    padding: "0 14px",
+                    borderRadius: 18,
+                    border: "1px solid #EADCF0",
+                    background: C.white,
+                    color: C.accent,
+                    fontSize: 13,
+                    fontWeight: 700,
+                    display: "inline-flex",
+                    alignItems: "center",
+                    gap: 6,
+                    textDecoration: "none",
+                  }}
+                >
+                  <Icon name="plus" color={C.accent} size={14} stroke={2.2} />
+                  تسجيل مصروف
+                </Link>
+              )}
+            </div>
+            {expenses.length === 0 ? (
+              <EmptyState icon="wallet" title="لا مصروفات أو سحوبات مسجّلة في هذا اليوم" text="تظهر هنا تلقائياً كل السحوبات والمصروفات المسجّلة في هذا اليوم." />
+            ) : (
+              <DataTable
+                minWidth={900}
+                rowHeight={54}
+                headers={["البند", "الفئة", "الوقت", "المصدر", "المبلغ", "سُجِّل بواسطة", "ملاحظة"]}
+                widths={[1.6, 0.9, 0.65, 1, 0.9, 1, 1.3]}
+                rows={expenses.map((ex) => [
+                  <b key="l">{ex.label}</b>,
+                  <Tag key="c" kind="lilac">{ex.category}</Tag>,
+                  <span key="t" className="latin">{clock(ex.created_at)}</span>,
+                  ex.from_cash_box ? <Tag key="src" kind="amber">من الصندوق</Tag> : <Tag key="src" kind="gray">خارج الصندوق</Tag>,
+                  <b key="a" style={{ color: C.danger }}>− {money(ex.amount)}</b>,
+                  <span key="by" style={{ fontSize: 13, color: C.sub }}>{ex.staff_name || "—"}</span>,
+                  <span key="n" style={{ fontSize: 12.5, color: C.sub2 }}>{ex.note || "—"}</span>,
+                ])}
+              />
+            )}
+          </section>
         </div>
       )}
 
