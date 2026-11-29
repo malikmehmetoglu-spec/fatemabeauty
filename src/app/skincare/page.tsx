@@ -182,7 +182,13 @@ export default function SkincareScreen() {
     }
   }
 
-  const startSession = (a: Appointment, specialistId: string) =>
+  const startSession = (a: Appointment, specialistId: string) => {
+    if (
+      selectedRunning.length > 0 &&
+      !window.confirm(`لديكِ جلسة جارية حالياً، هل تريدين بدء جلسة ${personName(a)} أيضاً؟`)
+    ) {
+      return;
+    }
     run(a, async () => {
       // @ts-expect-error RPC added via SQL migration
       const { error } = await supabase.rpc("skincare_set_status", {
@@ -192,6 +198,7 @@ export default function SkincareScreen() {
       });
       if (error) throw error;
     });
+  };
 
   const finishSession = (a: Appointment) => {
     if (!window.confirm(`إنهاء جلسة ${personName(a)}؟`)) return;
@@ -203,7 +210,7 @@ export default function SkincareScreen() {
         p_specialist_id: null,
       });
       if (error) throw error;
-      setSelectedId(null);
+      if (selectedRunning.length <= 1) setSelectedId(null);
     });
   };
 
@@ -501,7 +508,7 @@ export default function SkincareScreen() {
                         }}
                       >
                         <Icon name="edit" size={16} color={C.accent} />
-                        ملاحظات الجلسة والروتين والوصفة
+                        ملاحظات الجلسة والوصفة
                       </button>
 
                       <button
@@ -636,7 +643,7 @@ export default function SkincareScreen() {
                         {paid ? (
                           <button
                             type="button"
-                            disabled={busy === a.id || selectedRunning.length > 0}
+                            disabled={busy === a.id}
                             onClick={() => startSession(a, selected.id)}
                             style={{
                               height: 60,
@@ -649,8 +656,7 @@ export default function SkincareScreen() {
                               fontWeight: 700,
                               cursor: "pointer",
                               boxShadow: "0 12px 24px rgba(123,70,135,0.28)",
-                              opacity:
-                                busy === a.id || selectedRunning.length > 0 ? 0.5 : 1,
+                              opacity: busy === a.id ? 0.5 : 1,
                             }}
                           >
                             بدء الجلسة
