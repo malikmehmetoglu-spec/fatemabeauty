@@ -76,7 +76,7 @@ export function financeError(e: unknown) {
     ["bad item", "بند غير معروف في الفاتورة."],
     ["void reason required", "اكتبي سبب الإلغاء."],
     ["sold package already used", "لا يمكن إلغاء فاتورة باقة استُخدمت منها جلسات أو حُجزت عليها مواعيد."],
-    ["difference needs a reason", "يوجد فرق بين المعدود والمتوقع — اكتبي السبب قبل الإلاق."],
+    ["difference needs a reason", "يوجد فرق بين المعدود والمتوقع — اكتبي السبب قبل الإغلاق."],
     ["shift closed", "هذا المصروف مقفل ولا يمكن تعديله أو حذفه (المالكة فقط)."],
     ["cash_shifts_one_open", "هناك وردية مفتوحة بالفعل."],
     ["offer code not found", "كود الخصم غير موجود."],
@@ -338,10 +338,12 @@ export async function saveExpense(e: ExpenseInput) {
     must(await supabase.from("expenses").insert({ ...row, created_by: u.user?.id ?? null }));
   }
   invalidate("finance");
+  invalidate("audit");
 }
 export async function deleteExpense(id: string) {
   must(await supabase.from("expenses").delete().eq("id", id));
   invalidate("finance");
+  invalidate("audit");
 }
 
 /* ---------- reports ---------- */

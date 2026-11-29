@@ -9,8 +9,20 @@ import { useQuery } from "@/lib/db/query";
 import { dayKey, money } from "@/lib/format";
 import { C } from "@/lib/tokens";
 
-export function ExpenseDialog({ exp, onClose, till: tillDefault = false }: { exp: Expense | "new" | null; onClose: () => void; till?: boolean }) {
-  const e = exp && exp !== "new" ? exp : null;
+export function ExpenseForm({
+  exp,
+  till: tillDefault = false,
+  submitLabel = "حفظ",
+  onSaved,
+  extraFooter,
+}: {
+  exp?: Expense | null;
+  till?: boolean;
+  submitLabel?: string;
+  onSaved?: (saved: { label: string; amount: number; category: string; from_cash_box: boolean }) => void;
+  extraFooter?: (ctx: { busy: boolean; setBusy: (v: boolean) => void; setErr: (v: string | null) => void }) => React.ReactNode;
+}) {
+  const e = exp ?? null;
   const [category, setCategory] = useState(e?.category ?? EXPENSE_CATEGORIES[0]);
   const [label, setLabel] = useState(e?.label ?? "");
   const [amount, setAmount] = useState(e ? String(e.amount) : "");
@@ -21,9 +33,9 @@ export function ExpenseDialog({ exp, onClose, till: tillDefault = false }: { exp
   const [note, setNote] = useState(e?.note ?? "");
   const [till, setTill] = useState(e?.from_cash_box ?? tillDefault);
   const [busy, setBusy] = useState(false);
-  const [confirmDel, setConfirmDel] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   const cats = EXPENSE_CATEGORIES.includes(category) ? EXPENSE_CATEGORIES : [category, ...EXPENSE_CATEGORIES];
+
   const save = async () => {
     if (!label.trim() || !(Number(amount) > 0)) { setErr("أدخلي البند والمبلغ."); return; }
     if (currency === "USD" && !(rate > 0)) { setErr("لم يُضبط سعر صرف الدولار بعد."); return; }
@@ -34,19 +46,24 @@ export function ExpenseDialog({ exp, onClose, till: tillDefault = false }: { exp
     const sypAmount = currency === "USD" ? Math.round(num * rate) : Math.round(num);
     const fxTag = currency === "USD" ? `${usd(num)} × ${rate.toLocaleString("en-US")}` : "";
     const finalNote = fxTag ? (note.trim() ? `${note.trim()} (${fxTag})` : fxTag) : (note || null);
-    try { await saveExpense({ id: e?.id, category, label: label.trim(), amount: sypAmount, spent_on: day, note: finalNote, from_cash_box: till }); onClose(); }
-    catch (x) { setErr(financeError(x)); } finally { setBusy(false); }
+    const trimmedLabel = label.trim();
+    try {
+      await saveExpense({ id: e?.id, category, label: trimmedLabel, amount: sypAmount, spent_on: day, note: finalNote, from_cash_box: till });
+      if (!e) {
+        setLabel("");
+        setAmount("");
+        setNote("");
+      }
+      onSaved?.({ label: trimmedLabel, amount: sypAmount, category, from_cash_box: till });
+    } catch (x) {
+      setErr(financeError(x));
+    } finally {
+      setBusy(false);
+    }
   };
-  const del = async () => {
-    if (!e) return;
-    setBusy(true);
-    try { await deleteExpense(e.id); onClose(); } catch (x) { setErr(financeError(x)); } finally { setBusy(false); }
-  };
+
   return (
-    <Modal open={!!exp} onClose={onClose} title={e ? "تعديل مصروف" : "مصروف جديد"} footer={<>
-      <SubmitButton onClick={save} busy={busy}>حفظ</SubmitButton>
-      {e && <button type="button" onClick={() => (confirmDel ? del() : setConfirmDel(true))} style={{ height: 50, padding: "0 20px", borderRadius: 25, border: "1px solid #F3D3E0", background: C.white, color: C.danger, fontWeight: 600 }}>{confirmDel ? "تأكيد الحذف" : "حذف"}</button>}
-    </>}>
+    <div style={{ display: "flex", flexDirection: "column", gap: 14 }}>
       <TextInput label="البند" required value={label} onChange={setLabel} placeholder="مثلاً: فاتورة الكهرباء" />
       <div style={{ display: "flex", gap: 12, flexWrap: "wrap" }}>
         <Select label="الفئة" value={category} onChange={setCategory} options={cats.map((c) => ({ value: c, label: c }))} style={{ flex: "1 1 150px" }} />
@@ -69,6 +86,39 @@ export function ExpenseDialog({ exp, onClose, till: tillDefault = false }: { exp
         <Toggle on={till} onChange={setTill} label="دُفع من الصندوق" />
       </div>
       {err && <ErrorNote>{err}</ErrorNote>}
+      <div style={{ display: "flex", flexWrap: "wrap", gap: 10, justifyContent: "flex-start", marginTop: 4 }}>
+        <SubmitButton onClick={save} busy={busy}>{submitLabel}</SubmitButton>
+        {extraFooter?.({ busy, setBusy, setErr })}
+      </div>
+    </div>
+  );
+}
+
+export function ExpenseDialog({ exp, onClose, till: tillDefault = false }: { exp: Expense | "new" | null; onClose: () => void; till?: boolean }) {
+  const e = exp && exp !== "new" ? exp : null;
+  const [confirmDel, setConfirmDel] = useState(false);
+  return (
+    <Modal open={!!exp} onClose={onClose} title={e ? "تعديل مصروف" : "مصروف جديد"}>
+      <ExpenseForm
+        exp={e}
+        till={tillDefault}
+        onSaved={() => onClose()}
+        extraFooter={({ setBusy, setErr }) =>
+          e ? (
+            <button
+              type="button"
+              onClick={async () => {
+                if (!confirmDel) { setConfirmDel(true); return; }
+                setBusy(true);
+                try { await deleteExpense(e.id); onClose(); } catch (x) { setErr(financeError(x)); } finally { setBusy(false); }
+              }}
+              style={{ height: 50, padding: "0 20px", borderRadius: 25, border: "1px solid #F3D3E0", background: C.white, color: C.danger, fontWeight: 600 }}
+            >
+              {confirmDel ? "تأكيد الحذف" : "حذف"}
+            </button>
+          ) : null
+        }
+      />
     </Modal>
   );
 }

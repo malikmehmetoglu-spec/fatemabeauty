@@ -23,7 +23,7 @@ import { AdminInstall } from "@/components/pwa/AdminInstall";
 import { permsOf, type Perm } from "@/lib/permissions";
 
 export type AdminSection =
-  | "مرايتي" | "لوحة القيادة" | "الاستقبال" | "المواعيد" | "الأدوار" | "العميلات" | "ميرا" | "جدولي" | "يوم فاطمة" | "الاستشارات المكتوبة" | "المالية" | "المراجعة والتدقيق" | "المخزون والأجهزة"
+  | "مرايتي" | "لوحة القيادة" | "الاستقبال" | "المواعيد" | "الأدوار" | "العميلات" | "ميرا" | "جدولي" | "يوم فاطمة" | "الاستشارات المكتوبة" | "المالية" | "المراجعة والتدقيق" | "تسجيل المصروفات" | "المخزون والأجهزة"
   | "فريق العمل" | "التسويق والولاء" | "تثبيت التطبيق" | "الصيدلية" | "التقارير" | "الإعدادات";
 
 const NAV: [string, AdminSection, string][] = [
@@ -39,6 +39,7 @@ const NAV: [string, AdminSection, string][] = [
   ["msg", "الاستشارات المكتوبة", R.W_WrittenConsults],
   ["wallet", "المالية", R.W_Cashier],
   ["clip", "المراجعة والتدقيق", "/admin/audit-review"],
+  ["receipt", "تسجيل المصروفات", "/admin/audit-review/expenses"],
   ["box", "المخزون والأجهزة", R.W_Inventory],
   ["badge", "فريق العمل", R.W_Staff],
   ["megaphone", "التسويق والولاء", R.W_Offers],
@@ -68,6 +69,7 @@ const SECTION_PERMS: Record<AdminSection, Perm[] | null> = {
   "الاستشارات المكتوبة": null,
   "المالية": ["cashier", "pos", "finance", "written_consults_payments", "package_requests"],
   "المراجعة والتدقيق": ["calendar", "cashier", "pos", "finance", "reports"],
+  "تسجيل المصروفات": ["finance"],
   "المخزون والأجهزة": ["inventory", "devices"],
   "فريق العمل": ["staff"],
   "التسويق والولاء": ["marketing"],
@@ -110,6 +112,7 @@ export const canSee = (w: Who, sec: AdminSection) => {
   if (SELF_ONLY.includes(sec)) return consultant;
   if (CONSULT_ONLY.includes(sec)) return full(w.role) || (w.role === "specialist" && consultant);
   if (sec === "جدولي") return MYDAY_ROLES.includes(w.role);
+  if (sec === "تسجيل المصروفات") return full(w.role) || w.role === "reception" || anyOf(w, ["finance"]);
   return anyOf(w, SECTION_PERMS[sec] ?? []);
 };
 const pathOk = (w: Who, path: string) => {
