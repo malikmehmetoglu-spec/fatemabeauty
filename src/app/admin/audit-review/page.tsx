@@ -12,7 +12,8 @@ import { permsOf } from "@/lib/permissions";
 import { useSession } from "@/lib/supabase/session";
 import { supabase } from "@/lib/supabase/client";
 import { arDate, clock, dayKey, money } from "@/lib/format";
-import { C, SH } from "@/lib/tokens";
+import { initials } from "@/lib/data";
+import { C, ICON_FILL, SH } from "@/lib/tokens";
 
 type AuditAppt = {
   id: string;
@@ -283,43 +284,108 @@ export default function AuditReviewPage() {
       ) : (
         <div style={{ display: "flex", flexDirection: "column", gap: 22 }}>
           {canSeeServices && (
-            <section style={{ display: "flex", flexDirection: "column", gap: 12 }}>
-              <h2 style={{ fontSize: 16, fontWeight: 700, color: C.ink, margin: 0 }}>ملخص الأخصائيات والمواعيد اليومي</h2>
-              {specCards.length === 0 && !unassignedCard ? (
-                <EmptyState icon="users" title="لا مواعيد في هذا اليوم" text="لم تُسجّل مواعيد في هذا اليوم." />
-              ) : (
-                <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(280px, 1fr))", gap: 12 }}>
-                  {[...(unassignedCard ? [unassignedCard] : []), ...specCards].map((x) => {
-                    const isUnassigned = x.id === "unassigned";
-                    const pctDone = x.total ? Math.round((x.done / x.total) * 100) : 0;
-                    const pctLoad = Math.round((x.total / maxTotal) * 100);
-                    return (
-                      <div key={x.id} style={{ borderRadius: 22, padding: "16px 18px", background: isUnassigned ? "#FFFBF3" : C.white, border: `1px solid ${isUnassigned ? "#F3E1BC" : "#F0E6F3"}`, boxShadow: SH, display: "flex", flexDirection: "column", gap: 10 }}>
-                        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8 }}>
-                          <b style={{ fontSize: 15.5, color: isUnassigned ? "#8A5A12" : C.ink }}>{x.name}</b>
-                          <b style={{ fontSize: 14, color: C.accent }}>{money(x.revenue)}</b>
-                        </div>
-                        <div style={{ display: "flex", gap: 8, fontSize: 12.5, color: C.sub2, flexWrap: "wrap" }}>
-                          <span>الكل: <b className="latin">{x.total}</b></span>
-                          <span>·</span>
-                          <span style={{ color: "#2F6E4A" }}>انتهت: <b className="latin">{x.done}</b></span>
-                          <span>·</span>
-                          <span style={{ color: "#8A5A12" }}>متبقية: <b className="latin">{x.remaining}</b></span>
-                          {x.noShow > 0 && <><span>·</span><span style={{ color: C.danger }}>لم تحضر: <b className="latin">{x.noShow}</b></span></>}
-                        </div>
-                        <div style={{ display: "flex", flexDirection: "column", gap: 5 }}>
-                          <div title={`نسبة الإنجاز ${pctDone}%`} style={{ height: 7, borderRadius: 4, background: "#ECE2EF", overflow: "hidden" }}>
-                            <div style={{ width: `${pctDone}%`, height: "100%", borderRadius: 4, background: "linear-gradient(90deg, #C9A2D8, #7B4687)" }} />
-                          </div>
-                          <div title="حجم المواعيد" style={{ height: 5, borderRadius: 3, background: "#F5EFF7", overflow: "hidden" }}>
-                            <div style={{ width: `${pctLoad}%`, height: "100%", borderRadius: 3, background: isUnassigned ? "#E0A23A" : "#C8507F" }} />
-                          </div>
-                        </div>
-                      </div>
-                    );
-                  })}
+            <section style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(340px, 1fr))", gap: 16 }}>
+              {/* Right/Main Card: Specialists Horizontal Progress Breakdown */}
+              <div style={{ borderRadius: 26, padding: "18px 22px", background: C.white, border: "1px solid #F0E6F3", boxShadow: SH, display: "flex", flexDirection: "column", gap: 14 }}>
+                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 10 }}>
+                  <div>
+                    <div style={{ fontSize: 16, fontWeight: 700, color: C.ink }}>ملخص الأخصائيات اليومي</div>
+                    <div style={{ fontSize: 12, color: C.sub2 }}>المنتهية والمتبقية لكل أخصائية</div>
+                  </div>
+                  <div style={{ display: "flex", gap: 10, fontSize: 11.5, color: C.sub2 }}>
+                    <span style={{ display: "inline-flex", alignItems: "center", gap: 4 }}><span style={{ width: 8, height: 8, borderRadius: 4, background: "#2F8F83" }} />انتهت</span>
+                    <span style={{ display: "inline-flex", alignItems: "center", gap: 4 }}><span style={{ width: 8, height: 8, borderRadius: 4, background: "#C9A2D8" }} />متبقية</span>
+                  </div>
                 </div>
-              )}
+
+                {specCards.length === 0 && !unassignedCard ? (
+                  <div style={{ fontSize: 13, color: C.sub2, padding: "16px 0" }}>لم تُسجّل مواعيد في هذا اليوم.</div>
+                ) : (
+                  <div style={{ display: "flex", flexDirection: "column", gap: 11 }}>
+                    {[...specCards, ...(unassignedCard ? [unassignedCard] : [])].map((x) => {
+                      const isUnassigned = x.id === "unassigned";
+                      const barScale = maxTotal > 0 ? (x.total / maxTotal) * 100 : 0;
+                      const doneW = x.total ? (x.done / x.total) * 100 : 0;
+                      const remW = x.total ? (x.remaining / x.total) * 100 : 0;
+                      return (
+                        <div key={x.id} style={{ display: "flex", alignItems: "center", gap: 10 }}>
+                          <span style={{ width: 30, height: 30, borderRadius: 15, flexShrink: 0, background: isUnassigned ? "#FCF1DE" : ICON_FILL, color: isUnassigned ? "#8A5A12" : C.accent, display: "flex", alignItems: "center", justifyContent: "center", fontSize: 11.5, fontWeight: 700 }}>
+                            {isUnassigned ? "؟" : initials(x.name)}
+                          </span>
+                          <div style={{ flex: 1, minWidth: 0 }}>
+                            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", gap: 6, marginBottom: 4 }}>
+                              <span style={{ fontSize: 13.5, fontWeight: 700, color: isUnassigned ? "#8A5A12" : C.ink, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
+                                {x.name}
+                              </span>
+                              <span style={{ fontSize: 12, color: C.sub2, flexShrink: 0 }}>
+                                <b className="latin" style={{ color: "#2F8F83" }}>{x.done}</b>
+                                <span> / </span>
+                                <b className="latin" style={{ color: C.ink }}>{x.total}</b>
+                                {x.revenue > 0 && <span style={{ color: C.accent, fontWeight: 700, marginInlineStart: 8 }}>{money(x.revenue)}</span>}
+                              </span>
+                            </div>
+                            <div style={{ height: 7, borderRadius: 4, background: "#F3EDF6", overflow: "hidden" }}>
+                              <div style={{ width: `${barScale}%`, height: "100%", display: "flex", borderRadius: 4, overflow: "hidden" }}>
+                                {doneW > 0 && <div style={{ width: `${doneW}%`, background: "#2F8F83" }} />}
+                                {remW > 0 && <div style={{ width: `${remW}%`, background: isUnassigned ? "#E0A23A" : "linear-gradient(90deg, #C9A2D8, #7B4687)" }} />}
+                              </div>
+                            </div>
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+
+              {/* Left Card: Day Status Overview */}
+              {(() => {
+                const activeAppts = appointments.filter((a) => a.status !== "cancelled");
+                const tot = activeAppts.length;
+                const stDone = activeAppts.filter((a) => a.status === "done").length;
+                const stLive = activeAppts.filter((a) => a.status === "in_session" || a.status === "checked_in").length;
+                const stWait = activeAppts.filter((a) => a.status === "confirmed" || a.status === "pending").length;
+                const stNoShow = activeAppts.filter((a) => a.status === "no_show").length;
+                const stUnassigned = activeAppts.filter((a) => !a.specialist_id).length;
+                const rows = [
+                  { label: "انتهت بنجاح", count: stDone, color: "#2F8F83" },
+                  { label: "وصلت / في الجلسة الآن", count: stLive, color: "#C8507F" },
+                  { label: "مواعيد قادمة", count: stWait, color: C.accent },
+                  { label: "لم تحضر", count: stNoShow, color: "#B03D6A" },
+                  { label: "بانتظار تعيين أخصائية", count: stUnassigned, color: "#E0A23A" },
+                ];
+                return (
+                  <div style={{ borderRadius: 26, padding: "18px 22px", background: C.white, border: "1px solid #F0E6F3", boxShadow: SH, display: "flex", flexDirection: "column", gap: 14 }}>
+                    <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+                      <div>
+                        <div style={{ fontSize: 16, fontWeight: 700, color: C.ink }}>حالة مواعيد اليوم</div>
+                        <div style={{ fontSize: 12, color: C.sub2 }}>توزيع الحالات من إجمالي <span className="latin">{tot}</span> موعد</div>
+                      </div>
+                      <span className="latin" style={{ height: 30, padding: "0 12px", borderRadius: 15, background: "#F6EEF8", color: C.accent, fontSize: 13, fontWeight: 700, display: "inline-flex", alignItems: "center" }}>
+                        {tot ? `${Math.round((stDone / tot) * 100)}% منجز` : "0%"}
+                      </span>
+                    </div>
+
+                    <div style={{ height: 10, borderRadius: 5, background: "#F3EDF6", overflow: "hidden", display: "flex" }}>
+                      {tot > 0 && rows.slice(0, 4).map((r) => r.count > 0 && (
+                        <div key={r.label} style={{ width: `${(r.count / tot) * 100}%`, background: r.color }} />
+                      ))}
+                    </div>
+
+                    <div style={{ display: "flex", flexDirection: "column", gap: 10, marginTop: 2 }}>
+                      {rows.map((r) => (
+                        <div key={r.label} style={{ display: "flex", alignItems: "center", justifyContent: "space-between", fontSize: 13.5, paddingBottom: 8, borderBottom: "1px solid #F6F0F8" }}>
+                          <span style={{ display: "inline-flex", alignItems: "center", gap: 8, color: C.ink, fontWeight: 600 }}>
+                            <span style={{ width: 9, height: 9, borderRadius: 5, background: r.color }} />
+                            {r.label}
+                          </span>
+                          <b className="latin" style={{ color: C.ink }}>{r.count}</b>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                );
+              })()}
             </section>
           )}
 
