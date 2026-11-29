@@ -23,7 +23,7 @@ import { AdminInstall } from "@/components/pwa/AdminInstall";
 import { permsOf, type Perm } from "@/lib/permissions";
 
 export type AdminSection =
-  | "مرايتي" | "لوحة القيادة" | "الاستقبال" | "المواعيد" | "الأدوار" | "العميلات" | "ميرا" | "جدولي" | "يوم فاطمة" | "الاستشارات المكتوبة" | "المالية" | "المخزون والأجهزة"
+  | "مرايتي" | "لوحة القيادة" | "الاستقبال" | "المواعيد" | "الأدوار" | "العميلات" | "ميرا" | "جدولي" | "يوم فاطمة" | "الاستشارات المكتوبة" | "المالية" | "المراجعة والتدقيق" | "المخزون والأجهزة"
   | "فريق العمل" | "التسويق والولاء" | "تثبيت التطبيق" | "الصيدلية" | "التقارير" | "الإعدادات";
 
 const NAV: [string, AdminSection, string][] = [
@@ -38,6 +38,7 @@ const NAV: [string, AdminSection, string][] = [
   ["star", "يوم فاطمة", R.W_FatemaDay],
   ["msg", "الاستشارات المكتوبة", R.W_WrittenConsults],
   ["wallet", "المالية", R.W_Cashier],
+  ["clip", "المراجعة والتدقيق", "/admin/audit-review"],
   ["box", "المخزون والأجهزة", R.W_Inventory],
   ["badge", "فريق العمل", R.W_Staff],
   ["megaphone", "التسويق والولاء", R.W_Offers],
@@ -66,6 +67,7 @@ const SECTION_PERMS: Record<AdminSection, Perm[] | null> = {
   "يوم فاطمة": null, // CONSULT_ONLY
   "الاستشارات المكتوبة": null,
   "المالية": ["cashier", "pos", "finance", "written_consults_payments", "package_requests"],
+  "المراجعة والتدقيق": ["calendar", "cashier", "pos", "finance", "reports"],
   "المخزون والأجهزة": ["inventory", "devices"],
   "فريق العمل": ["staff"],
   "التسويق والولاء": ["marketing"],
