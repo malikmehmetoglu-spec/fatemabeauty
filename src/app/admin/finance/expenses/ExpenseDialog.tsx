@@ -3,7 +3,7 @@
 /** Add / edit / delete an expense (used by the expenses page and the cash box). */
 import { useState } from "react";
 import { ErrorNote, Modal, NumberInput, Select, SubmitButton, TextArea, TextInput, Toggle } from "@/components/ui";
-import { deleteExpense, EXPENSE_CATEGORIES, financeError, saveExpense, type Expense } from "@/lib/db/finance";
+import { deleteExpense, EXPENSE_CATEGORIES, financeError, listDebts, saveExpense, type Expense } from "@/lib/db/finance";
 import { currentRate, usd, type Currency } from "@/lib/db/fx";
 import { useQuery } from "@/lib/db/query";
 import { dayKey, money } from "@/lib/format";
@@ -12,29 +12,39 @@ import { C } from "@/lib/tokens";
 export function ExpenseForm({
   exp,
   till: tillDefault = false,
+  defaultDebtId = null,
+  defaultLabel = "",
+  defaultCategory,
   submitLabel = "حفظ",
   onSaved,
   extraFooter,
 }: {
-  exp?: Expense | null;
+  exp?: (Expense & { debt_id?: string | null }) | null;
   till?: boolean;
+  defaultDebtId?: string | null;
+  defaultLabel?: string;
+  defaultCategory?: string;
   submitLabel?: string;
-  onSaved?: (saved: { label: string; amount: number; category: string; from_cash_box: boolean }) => void;
+  onSaved?: (saved: { label: string; amount: number; category: string; from_cash_box: boolean; debt_id: string | null }) => void;
   extraFooter?: (ctx: { busy: boolean; setBusy: (v: boolean) => void; setErr: (v: string | null) => void }) => React.ReactNode;
 }) {
   const e = exp ?? null;
-  const [category, setCategory] = useState(e?.category ?? EXPENSE_CATEGORIES[0]);
-  const [label, setLabel] = useState(e?.label ?? "");
+  const [category, setCategory] = useState(e?.category ?? defaultCategory ?? EXPENSE_CATEGORIES[0]);
+  const [label, setLabel] = useState(e?.label ?? defaultLabel);
   const [amount, setAmount] = useState(e ? String(e.amount) : "");
   const [currency, setCurrency] = useState<Currency>("SYP");
   const fx = useQuery(["fx", "current"], currentRate);
+  const debtsQ = useQuery(["debts", "all"], listDebts);
   const rate = fx.data?.usd_to_syp ?? 0;
   const [day, setDay] = useState(e?.spent_on ?? dayKey());
   const [note, setNote] = useState(e?.note ?? "");
   const [till, setTill] = useState(e?.from_cash_box ?? tillDefault);
+  const [debtId, setDebtId] = useState(e?.debt_id ?? defaultDebtId ?? "");
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   const cats = EXPENSE_CATEGORIES.includes(category) ? EXPENSE_CATEGORIES : [category, ...EXPENSE_CATEGORIES];
+  const debtOpts = (debtsQ.data ?? []).filter((d) => d.remaining > 0 || d.id === debtId);
+  const pickedDebt = debtOpts.find((d) => d.id === debtId) ?? null;
 
   const save = async () => {
     if (!label.trim() || !(Number(amount) > 0)) { setErr("أدخلي البند والمبلغ."); return; }
@@ -47,14 +57,16 @@ export function ExpenseForm({
     const fxTag = currency === "USD" ? `${usd(num)} × ${rate.toLocaleString("en-US")}` : "";
     const finalNote = fxTag ? (note.trim() ? `${note.trim()} (${fxTag})` : fxTag) : (note || null);
     const trimmedLabel = label.trim();
+    const linkedDebtId = debtId || null;
     try {
-      await saveExpense({ id: e?.id, category, label: trimmedLabel, amount: sypAmount, spent_on: day, note: finalNote, from_cash_box: till });
+      await saveExpense({ id: e?.id, category, label: trimmedLabel, amount: sypAmount, spent_on: day, note: finalNote, from_cash_box: till, debt_id: linkedDebtId });
       if (!e) {
         setLabel("");
         setAmount("");
         setNote("");
+        if (!defaultDebtId) setDebtId("");
       }
-      onSaved?.({ label: trimmedLabel, amount: sypAmount, category, from_cash_box: till });
+      onSaved?.({ label: trimmedLabel, amount: sypAmount, category, from_cash_box: till, debt_id: linkedDebtId });
     } catch (x) {
       setErr(financeError(x));
     } finally {
@@ -79,6 +91,27 @@ export function ExpenseForm({
           )}
         </div>
       )}
+      {(debtOpts.length > 0 || debtId) && (
+        <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
+          <Select
+            label="ربط بدين مسجّل (اختياري)"
+            value={debtId}
+            onChange={setDebtId}
+            options={[
+              { value: "", label: "بدون ربط بدين (مصروف عام)" },
+              ...debtOpts.map((d) => ({
+                value: d.id,
+                label: `${d.title} — ${d.creditor} (المتبقي ${money(d.remaining)})`,
+              })),
+            ]}
+          />
+          {pickedDebt && (
+            <div style={{ fontSize: 12.5, color: C.accent, background: "#F8F2FA", padding: "7px 12px", borderRadius: 10, fontWeight: 600 }}>
+              سيُخصم مبلغ هذا المصروف تلقائياً من دين «{pickedDebt.title}» (المتبقي حالياً: {money(pickedDebt.remaining)}).
+            </div>
+          )}
+        </div>
+      )}
       <TextInput label="التاريخ" type="date" dir="ltr" value={day} onChange={setDay} />
       <TextArea label="ملاحظة" value={note} onChange={setNote} rows={2} />
       <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 10 }}>
@@ -94,14 +127,31 @@ export function ExpenseForm({
   );
 }
 
-export function ExpenseDialog({ exp, onClose, till: tillDefault = false }: { exp: Expense | "new" | null; onClose: () => void; till?: boolean }) {
+export function ExpenseDialog({
+  exp,
+  onClose,
+  till: tillDefault = false,
+  defaultDebtId = null,
+  defaultLabel = "",
+  defaultCategory,
+}: {
+  exp: (Expense & { debt_id?: string | null }) | "new" | null;
+  onClose: () => void;
+  till?: boolean;
+  defaultDebtId?: string | null;
+  defaultLabel?: string;
+  defaultCategory?: string;
+}) {
   const e = exp && exp !== "new" ? exp : null;
   const [confirmDel, setConfirmDel] = useState(false);
   return (
-    <Modal open={!!exp} onClose={onClose} title={e ? "تعديل مصروف" : "مصروف جديد"}>
+    <Modal open={!!exp} onClose={onClose} title={e ? "تعديل مصروف" : defaultDebtId ? "تسديد دفعة دين (مصروف)" : "مصروف جديد"}>
       <ExpenseForm
         exp={e}
         till={tillDefault}
+        defaultDebtId={defaultDebtId}
+        defaultLabel={defaultLabel}
+        defaultCategory={defaultCategory}
         onSaved={() => onClose()}
         extraFooter={({ setBusy, setErr }) =>
           e ? (

@@ -330,7 +330,7 @@ export async function closeShift(counted: number, note?: string) {
 export async function listExpenses(fromDay: string, toDay: string) {
   return rows(await supabase.from("expenses").select("*").gte("spent_on", fromDay).lt("spent_on", toDay).order("spent_on", { ascending: false }).order("created_at", { ascending: false }));
 }
-export type ExpenseInput = { id?: string; category: string; label: string; amount: number; spent_on: string; note?: string | null; from_cash_box: boolean };
+export type ExpenseInput = { id?: string; category: string; label: string; amount: number; spent_on: string; note?: string | null; from_cash_box: boolean; debt_id?: string | null };
 export async function saveExpense(e: ExpenseInput) {
   const { id, ...row } = e;
   if (id) must(await supabase.from("expenses").update(row).eq("id", id));
@@ -340,11 +340,75 @@ export async function saveExpense(e: ExpenseInput) {
   }
   invalidate("finance");
   invalidate("audit");
+  invalidate("debts");
 }
 export async function deleteExpense(id: string) {
   must(await supabase.from("expenses").delete().eq("id", id));
   invalidate("finance");
   invalidate("audit");
+  invalidate("debts");
+}
+
+/* ---------- supplier / center debts ---------- */
+
+export type DebtPayment = {
+  id: string;
+  label: string;
+  category: string;
+  amount: number;
+  spent_on: string;
+  from_cash_box: boolean;
+  note: string | null;
+  created_at: string;
+};
+
+export type DebtRow = {
+  id: string;
+  title: string;
+  creditor: string;
+  total_amount: number;
+  borrowed_on: string;
+  due_on: string | null;
+  note: string | null;
+  created_at: string;
+  paid_amount: number;
+  remaining: number;
+  payments: DebtPayment[];
+};
+
+export type DebtInput = {
+  id?: string;
+  title: string;
+  creditor: string;
+  total_amount: number;
+  borrowed_on: string;
+  due_on?: string | null;
+  note?: string | null;
+};
+
+export async function listDebts(): Promise<DebtRow[]> {
+  // @ts-expect-error RPC added via SQL migration
+  const data = must(await supabase.rpc("list_debts"));
+  return (data ?? []) as unknown as DebtRow[];
+}
+
+export async function saveDebt(d: DebtInput) {
+  const { id, ...row } = d;
+  // @ts-expect-error table added via SQL migration
+  if (id) must(await supabase.from("debts").update(row).eq("id", id));
+  else {
+    const { data: u } = await supabase.auth.getUser();
+    // @ts-expect-error table added via SQL migration
+    must(await supabase.from("debts").insert({ ...row, created_by: u.user?.id ?? null }));
+  }
+  invalidate("debts");
+}
+
+export async function deleteDebt(id: string) {
+  // @ts-expect-error table added via SQL migration
+  must(await supabase.from("debts").delete().eq("id", id));
+  invalidate("debts");
+  invalidate("finance");
 }
 
 /* ---------- reports ---------- */
@@ -424,13 +488,14 @@ export const dayOf = (ts: string) => dayKey(new Date(ts));
 export function useLiveFinance(channel: string) {
   useEffect(() => {
     const sync = () => {
-      ["audit", "finance", "invoices", "appointments"].forEach(revalidate);
+      ["audit", "finance", "invoices", "appointments", "debts"].forEach(revalidate);
     };
     const ch = supabase
       .channel(channel)
       .on("postgres_changes", { event: "*", schema: "public", table: "invoices" }, sync)
       .on("postgres_changes", { event: "*", schema: "public", table: "invoice_payments" }, sync)
       .on("postgres_changes", { event: "*", schema: "public", table: "expenses" }, sync)
+      .on("postgres_changes", { event: "*", schema: "public", table: "debts" }, sync)
       .subscribe();
     return () => { supabase.removeChannel(ch); };
   }, [channel]);

@@ -86,6 +86,7 @@ const SUB_PERMS: [string, Perm[]][] = [
   [R.W_Invoices, ["cashier", "finance"]],
   [R.W_CashBox, ["cashier", "finance"]],
   [R.W_Receivables, ["finance"]],
+  [R.W_Debts, ["finance"]],
   [R.W_Expenses, ["finance"]],
   [R.W_FinanceReports, ["finance"]],
   [R.W_WcPayments, ["written_consults_payments"]],
@@ -253,7 +254,7 @@ export function AdminShell({ active, title, subtitle, actions, children, overlay
 
 const SUB: Partial<Record<AdminSection, [string, string][]>> = {
   "المواعيد": [["التقويم", R.W_Calendar], ["طلبات الحجز", R.W_BookingRequests], ["رسائل المواعيد", R.W_ApptMessages], ["القائمة السوداء", "/admin/blacklist"]],
-  "المالية": [["الكاشير", R.W_Cashier], ["الفواتير", R.W_Invoices], ["الاستشارات المكتوبة", R.W_WcPayments], ["طلبات الباقات", R.W_PkgRequests], ["الذمم والأقساط", R.W_Receivables], ["المصاريف", R.W_Expenses], ["العمولات", R.W_Commissions], ["التقارير المالية", R.W_FinanceReports]],
+  "المالية": [["الكاشير", R.W_Cashier], ["الفواتير", R.W_Invoices], ["الاستشارات المكتوبة", R.W_WcPayments], ["طلبات الباقات", R.W_PkgRequests], ["الذمم والأقساط", R.W_Receivables], ["ديون الموردين", R.W_Debts], ["المصاريف", R.W_Expenses], ["العمولات", R.W_Commissions], ["التقارير المالية", R.W_FinanceReports]],
   "الصيدلية": [["المنتجات", R.W_Products], ["الطلبات والتوصيل", R.W_Orders], ["واجهة الصيدلية", "/admin/store/storefront/"]],
   "المخزون والأجهزة": [["المخزون", R.W_Inventory], ["المشتريات", R.W_Purchases], ["الجرد", R.W_Stocktake], ["المواقع", "/admin/inventory/locations/"], ["الأجهزة", R.W_Devices]],
   "الإعدادات": [["الخدمات", R.W_Services], ["الغرف والأجهزة", R.W_Rooms], ["الأدوار والصلاحيات", R.W_Roles], ["السياسات", R.W_Policies], ["النداء", R.W_CallSettings], ["شاشة البشرة", "/admin/settings/skincare-screen"], ["سجل العمليات", R.W_Audit]],

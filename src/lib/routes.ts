@@ -93,6 +93,7 @@ export const R = {
   W_CashBox: "/admin/finance/cash-box/",
   W_Expenses: "/admin/finance/expenses/",
   W_Receivables: "/admin/finance/receivables/",
+  W_Debts: "/admin/finance/debts/",
   W_Commissions: "/admin/finance/commissions/",
   W_FinanceReports: "/admin/finance/reports/",
   W_Inventory: "/admin/inventory/",
