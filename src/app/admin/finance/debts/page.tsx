@@ -4,7 +4,7 @@ import { useState } from "react";
 import { AdminShell } from "@/components/shell";
 import { EmptyState, ErrorNote, Icon, Loading, Modal, NumberInput, Select, SubmitButton, Tag, TextArea, TextInput } from "@/components/ui";
 import { useQuery } from "@/lib/db/query";
-import { deleteDebt, financeError, listDebts, saveDebt, useLiveFinance, type DebtRow } from "@/lib/db/finance";
+import { deleteDebt, financeError, listDebts, saveDebt, useLiveFinance, type DebtPayment, type DebtRow } from "@/lib/db/finance";
 import { currentRate, usd, type Currency } from "@/lib/db/fx";
 import { arDate, dayKey, money } from "@/lib/format";
 import { C, SHB } from "@/lib/tokens";
@@ -32,9 +32,11 @@ export default function DebtsPage() {
   const [filter, setFilter] = useState<Filter>("all");
   const [editing, setEditing] = useState<DebtRow | "new" | null>(null);
   const [payingDebt, setPayingDebt] = useState<DebtRow | null>(null);
-  const [historyDebt, setHistoryDebt] = useState<DebtRow | null>(null);
+  const [historyDebtId, setHistoryDebtId] = useState<string | null>(null);
+  const [editingPayment, setEditingPayment] = useState<(DebtPayment & { debt_id: string }) | null>(null);
 
   const all = data ?? [];
+  const historyDebt = historyDebtId ? (all.find((d) => d.id === historyDebtId) ?? null) : null;
   const openList = all.filter((d) => d.remaining > 0);
   const overdueList = all.filter((d) => isOverdue(d, today));
   const paidList = all.filter((d) => d.remaining === 0);
@@ -204,7 +206,7 @@ export default function DebtsPage() {
                     )}
                     <button
                       type="button"
-                      onClick={() => setHistoryDebt(d)}
+                      onClick={() => setHistoryDebtId(d.id)}
                       title="سجل الدفعات"
                       style={{ height: 34, padding: "0 11px", borderRadius: 17, border: "1px solid #EADCF0", background: C.white, color: C.sub, fontSize: 12, fontWeight: 600, whiteSpace: "nowrap" }}
                     >
@@ -246,7 +248,7 @@ export default function DebtsPage() {
       )}
 
       {historyDebt && (
-        <Modal open onClose={() => setHistoryDebt(null)} title={`سجل دفعات: ${historyDebt.title}`} width={560}>
+        <Modal open onClose={() => setHistoryDebtId(null)} title={`سجل دفعات: ${historyDebt.title}`} width={560}>
           <div style={{ display: "flex", justifyContent: "space-between", flexWrap: "wrap", gap: 10, padding: "10px 14px", borderRadius: 16, background: "#FAF6FC", fontSize: 13 }}>
             <span>الجهة: <b>{historyDebt.creditor}</b></span>
             <span>الإجمالي: <b>{money(historyDebt.total_amount)}</b></span>
@@ -261,7 +263,7 @@ export default function DebtsPage() {
             <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
               {historyDebt.payments.map((p) => (
                 <div key={p.id} style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 10, padding: "10px 14px", borderRadius: 16, background: C.white, border: "1px solid #EFE4F3" }}>
-                  <div style={{ minWidth: 0, lineHeight: 1.4 }}>
+                  <div style={{ minWidth: 0, flex: 1, lineHeight: 1.4 }}>
                     <div style={{ fontWeight: 700, fontSize: 13.5, color: C.ink }}>{p.label}</div>
                     <div style={{ fontSize: 12, color: C.sub2 }}>
                       {arDate(new Date(`${p.spent_on}T12:00:00`))} · {p.category}
@@ -270,11 +272,28 @@ export default function DebtsPage() {
                     </div>
                   </div>
                   <b className="latin" style={{ color: C.okDeep, whiteSpace: "nowrap" }}>{money(p.amount)}</b>
+                  <button
+                    type="button"
+                    aria-label="تعديل أو حذف الدفعة"
+                    title="تعديل أو حذف الدفعة"
+                    onClick={() => setEditingPayment({ ...p, debt_id: historyDebt.id })}
+                    style={{ width: 32, height: 32, borderRadius: 16, border: "none", background: C.white, boxShadow: SHB, display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0 }}
+                  >
+                    <Icon name="edit" color={C.accent} size={14} />
+                  </button>
                 </div>
               ))}
             </div>
           )}
         </Modal>
+      )}
+
+      {editingPayment && (
+        <ExpenseDialog
+          key={`edit-pay-${editingPayment.id}`}
+          exp={{ ...editingPayment, created_by: null, shift_id: null }}
+          onClose={() => setEditingPayment(null)}
+        />
       )}
     </AdminShell>
   );
