@@ -8,7 +8,7 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import { Icon, Logo } from "@/components/ui";
 import { InstallPrompt } from "@/components/pwa/InstallPrompt";
-import { publicBookingInfo } from "@/lib/db/publicBooking";
+import { getPublicInfo } from "@/lib/db/publicBooking";
 import { useQuery } from "@/lib/db/query";
 import { APP_ORIGIN, DOMAIN } from "@/lib/hosts";
 import { R } from "@/lib/routes";
@@ -18,7 +18,7 @@ import s from "../site/site.module.css";
 const WA_ICON = "M3 21l1.65-3.8a9 9 0 1 1 3.4 2.9L3 21M9 10a.5.5 0 0 0 1 0V9a.5.5 0 0 0-1 0v1a5 5 0 0 0 5 5h1a.5.5 0 0 0 0-1h-1a.5.5 0 0 0 0 1";
 
 export default function QrHubPage() {
-  const { data: info } = useQuery(["public", "booking-info"], publicBookingInfo);
+  const { data: info } = useQuery(["public", "booking-info"], getPublicInfo);
   const [hosts, setHosts] = useState({ book: "", app: "", store: "", site: "" });
 
   useEffect(() => {
