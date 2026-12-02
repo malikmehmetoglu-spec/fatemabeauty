@@ -9,7 +9,7 @@
  *   3. الطباعة  — invoice receipt + queue ticket in ONE print job (80mm thermal printer, same mechanism as InvoicePrint).
  * Reception never sees «بدء الجلسة» here: specialists start from the room tablet.
  */
-import { useEffect, useMemo, useState, type CSSProperties } from "react";
+import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { createPortal, flushSync } from "react-dom";
 import { Chip, ErrorNote, GhostButton, Icon, Loading, Modal, Select, SubmitButton } from "@/components/ui";
 import { useQuery } from "@/lib/db/query";
@@ -113,6 +113,7 @@ function SessionStep({ a, busy, setBusy, onDone }: { a: Appointment; busy: boole
   const [err, setErr] = useState("");
   const [conflict, setConflict] = useState(false);
   const [more, setMore] = useState<{ svc: string; lv: string }[]>([]);
+  const lock = useRef(false);
   useEffect(() => { setLv(""); setConflict(false); }, [svcKey]);
   useEffect(() => { setConflict(false); }, [sp, lv]);
 
@@ -122,8 +123,10 @@ function SessionStep({ a, busy, setBusy, onDone }: { a: Appointment; busy: boole
   const list = today.data ?? [];
 
   async function save(force: boolean) {
+    if (lock.current) return;
     if (!svcKey) { setErr("اختاري الجلسة."); return; }
     if (!sp) { setErr("اختاري الأخصائية."); return; }
+    lock.current = true;
     setBusy(true); setErr("");
     try {
       await assignVisit(a.id, svcKey, lvl?.id ?? null, sp, force);
@@ -145,7 +148,7 @@ function SessionStep({ a, busy, setBusy, onDone }: { a: Appointment; busy: boole
       await onDone(ids);
     }
     catch (e) { const m = (e as Error)?.message ?? ""; if (/حُجز للتو/.test(m)) setConflict(true); else setErr(m); }
-    finally { setBusy(false); }
+    finally { lock.current = false; setBusy(false); }
   }
 
   if (services.loading || team.loading) return <Loading />;

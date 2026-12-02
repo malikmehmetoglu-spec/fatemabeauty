@@ -10,7 +10,7 @@ import { BirthDateSelect, isoBirth } from "../../patients/basicInfo";
  * نداء / إعادة النداء (called_at → TV voice), إعادة الطباعة, لم تحضر, حضور بدون موعد (open visit now).
  * No start/finish here: specialists start from the room tablet. On phone/tablet the lanes become tabs.
  */
-import { useEffect, useMemo, useState, type CSSProperties, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { createPortal, flushSync } from "react-dom";
 import Link from "next/link";
 import { AdminShell } from "@/components/shell";
@@ -345,10 +345,13 @@ function WalkInDialog({ onClose, onBooked }: { onClose: () => void; onBooked: (a
   const [dob, setDob] = useState("");
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
+  const lock = useRef(false);
   async function save() {
+    if (lock.current) return;
     const digits = phone.replace(/[\s-]/g, "");
     if (!name.trim()) { setErr("اكتبي اسم المراجِعة."); return; }
     if (!phoneOk(digits)) { setErr(PHONE_ERR); return; }
+    lock.current = true;
     setBusy(true); setErr("");
     try {
       const core = digits.replace(/\D/g, "").replace(/^(963|0)/, "");
@@ -359,7 +362,7 @@ function WalkInDialog({ onClose, onBooked }: { onClose: () => void; onBooked: (a
       const a = id ? await getAppointment(id) : null;
       if (!a) throw new Error("تمّ الحجز، افتحيه من بطاقته في «قادمات».");
       onBooked(a);
-    } catch (e) { setErr(bookingError(e)); } finally { setBusy(false); }
+    } catch (e) { setErr(bookingError(e)); } finally { lock.current = false; setBusy(false); }
   }
   return (
     <Modal open onClose={onClose} title="حضور بدون موعد" width={480}

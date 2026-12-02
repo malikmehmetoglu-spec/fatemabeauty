@@ -4,7 +4,7 @@ import { BirthDateSelect, isoBirth } from "../../patients/basicInfo";
 
 /** W_BookingModal.dc.html — new appointment over the calendar. One form for every client: typing a name/phone suggests existing files; a matching phone selects the file automatically, otherwise a new file is opened on save. Or walk-in (live). */
 import { useRouter } from "next/navigation";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { AdminShell } from "@/components/shell";
 import { Chip, ErrorNote, Icon, Loading, Modal, Segment, Select, SubmitButton, TextInput, Toggle } from "@/components/ui";
 import { R } from "@/lib/routes";
@@ -73,6 +73,7 @@ function BookingDialog({ onClose, onVip }: { onClose: () => void; onVip: () => v
   const [error, setError] = useState("");
   // «خدمات إضافية في نفس الموعد»: each extra service is booked right after the previous one (same specialist)
   const [extras, setExtras] = useState<{ svc: string; lv: string }[]>([]);
+  const submitLock = useRef(false);
 
   // opened from a patient file: «موعد جديد» passes ?patient=<id>
   const search = useSearch();
@@ -169,6 +170,7 @@ function BookingDialog({ onClose, onVip }: { onClose: () => void; onVip: () => v
   const teamSorted = [...(team.data ?? [])].sort((a, b) => Number(!provides(prov.data, a.id, svc?.key)) - Number(!provides(prov.data, b.id, svc?.key)));
 
   async function submit() {
+    if (submitLock.current) return;
     setError("");
     if (!svc) { setError("اختاري الخدمة."); return; }
     const walk = mode === "walkin";
@@ -178,6 +180,7 @@ function BookingDialog({ onClose, onVip }: { onClose: () => void; onVip: () => v
     if (!patient && !phoneOk(phone)) { setError(PHONE_ERR); return; }
     if (patient && !patient.phone) { setError("هذه المراجِعة بلا رقم هاتف. أضيفي رقمها في ملفها أولاً، فالرقم إلزامي للحجز."); return; }
     // staff bookings are never blocked: not-provider / off-duty / overlap / consultation rules are one warning line
+    submitLock.current = true;
     setBusy(true);
     try {
       let pid = patient?.id ?? null;
@@ -218,7 +221,7 @@ function BookingDialog({ onClose, onVip }: { onClose: () => void; onVip: () => v
     } catch (e) {
       const m = e instanceof Error ? e.message : String(e);
       setError(/patients_phone_key|duplicate key.*phone/.test(m) ? "يوجد ملف بهذا الرقم — اختاريه من الاقتراحات." : bookingError(e));
-    } finally { setBusy(false); }
+    } finally { submitLock.current = false; setBusy(false); }
   }
 
   const loading = services.loading || rooms.loading || hours.loading;
