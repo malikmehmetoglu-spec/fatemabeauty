@@ -27,21 +27,33 @@ export type PatientRow = Patient & {
   due: number;
 };
 
+/** Fetch every page beyond Supabase PostgREST's 1,000-row per-request cap. */
+async function fetchAll<T>(
+  query: (from: number, to: number) => PromiseLike<{ data: T[] | null; error: { message: string } | null }>
+): Promise<T[]> {
+  const out: T[] = [];
+  const PAGE = 1000;
+  for (let from = 0; ; from += PAGE) {
+    const chunk = must(await query(from, from + PAGE - 1)) ?? [];
+    out.push(...chunk);
+    if (chunk.length < PAGE) break;
+  }
+  return out;
+}
+
 /** Every patient with what the list needs (staff only — RLS). */
 export async function listPatients(): Promise<PatientRow[]> {
-  const [pats, conds, pkgs, appts, inv] = await Promise.all([
-    supabase.from("patients").select("*").order("created_at", { ascending: false }),
-    supabase.from("patient_conditions").select("patient_id, kind, name"),
-    supabase.from("patient_packages").select("patient_id, sessions_total, sessions_used, packages(name)").gt("sessions_total", 0),
-    supabase.from("appointments").select("patient_id, starts_at").eq("status", "done").not("patient_id", "is", null),
-    supabase.from("invoices").select("patient_id, total, amount_paid").eq("paid", false).eq("void", false).not("patient_id", "is", null),
+  const [rows, cs, ps, appts, inv] = await Promise.all([
+    fetchAll((from, to) => supabase.from("patients").select("*").order("created_at", { ascending: false }).order("id").range(from, to)),
+    fetchAll((from, to) => supabase.from("patient_conditions").select("patient_id, kind, name").order("id").range(from, to)),
+    fetchAll((from, to) => supabase.from("patient_packages").select("patient_id, sessions_total, sessions_used, packages(name)").gt("sessions_total", 0).order("id").range(from, to)),
+    fetchAll((from, to) => supabase.from("appointments").select("patient_id, starts_at").eq("status", "done").not("patient_id", "is", null).order("id").range(from, to)),
+    fetchAll((from, to) => supabase.from("invoices").select("patient_id, total, amount_paid").eq("paid", false).eq("void", false).not("patient_id", "is", null).order("id").range(from, to)),
   ]);
-  const rows = must(pats) ?? [];
   const last = new Map<string, string>();
-  for (const a of must(appts) ?? []) if (a.patient_id && (!last.has(a.patient_id) || a.starts_at > last.get(a.patient_id)!)) last.set(a.patient_id, a.starts_at);
+  for (const a of appts) if (a.patient_id && (!last.has(a.patient_id) || a.starts_at > last.get(a.patient_id)!)) last.set(a.patient_id, a.starts_at);
   const due = new Map<string, number>();
-  for (const i of must(inv) ?? []) if (i.patient_id) due.set(i.patient_id, (due.get(i.patient_id) ?? 0) + Math.max(0, i.total - i.amount_paid));
-  const cs = must(conds) ?? [], ps = must(pkgs) ?? [];
+  for (const i of inv) if (i.patient_id) due.set(i.patient_id, (due.get(i.patient_id) ?? 0) + Math.max(0, i.total - i.amount_paid));
   return rows.map((p) => ({
     ...p,
     conditions: cs.filter((c) => c.patient_id === p.id),
