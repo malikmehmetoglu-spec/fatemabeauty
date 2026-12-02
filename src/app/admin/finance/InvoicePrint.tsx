@@ -36,6 +36,10 @@ export function waPhone(phone?: string | null) {
 /** Closing lines of every invoice (printed + WhatsApp). */
 const THANKS = ["Thank You", "لأنك خليتينا جزء من يومك وأسعدتينا بجيتك", "منتمنالك يوم حلو متلك"];
 
+/** Show partner store promo on center service/package invoices, never on medicine/product-only or voided invoices. */
+const hasServicePromo = (inv: InvoiceRow) =>
+  !inv.void && (!!inv.appointment_id || (inv.invoice_items ?? []).some((x) => x.kind === "service" || x.kind === "package"));
+
 export function waText(inv: InvoiceRow, extras: PrintExtras = {}) {
   const left = inv.void ? 0 : outstanding(inv);
   const lines = [
@@ -50,6 +54,13 @@ export function waText(inv: InvoiceRow, extras: PrintExtras = {}) {
     `الإجمالي: ${money(inv.total)}`,
     `المدفوع: ${money(paidOf(inv))} (${methodsOf(inv)})`,
     ...(left > 0 ? [`المتبقي: ${money(left)}${inv.due_on ? ` · يستحق ${inv.due_on}` : ""}`] : []),
+    ...(hasServicePromo(inv)
+      ? [
+          "",
+          "🎁 *هدية خاصة من مركز فاطمة بيوتي:*",
+          "احصلي على *خصم 10%* على أي قطعة من متجر *«شغلات بنات»* عند إبراز هذه الفاتورة!",
+        ]
+      : []),
     "",
     ...THANKS,
   ];
@@ -91,6 +102,45 @@ export function ReceiptSheet({ inv, extras = {} }: { inv: InvoiceRow; extras?: P
       {left > 0 && row(`المتبقي${inv.due_on ? ` (يستحق ${inv.due_on})` : ""}`, money(left), true)}
       {inv.note && <div style={{ marginTop: 6, fontSize: "9pt" }}>{inv.note}</div>}
       <div className={css.dash} />
+      {hasServicePromo(inv) && (
+        <div
+          style={{
+            margin: "8px 0",
+            padding: "8px 6px",
+            border: "2px dashed #000",
+            borderRadius: 8,
+            textAlign: "center",
+            lineHeight: 1.45,
+          }}
+        >
+          <div
+            style={{
+              display: "inline-block",
+              background: "#000",
+              color: "#fff",
+              fontWeight: 800,
+              fontSize: "9pt",
+              padding: "2px 10px",
+              borderRadius: 4,
+              marginBottom: 4,
+            }}
+          >
+            ★ هدية خاصة لعميلات المركز ★
+          </div>
+          <div style={{ fontWeight: 800, fontSize: "15pt", lineHeight: 1.2, margin: "2px 0" }}>
+            خصم <span className="latin" dir="ltr">10%</span>
+          </div>
+          <div style={{ fontSize: "10pt", fontWeight: 700 }}>
+            على أي قطعة في متجر
+          </div>
+          <div style={{ fontSize: "12pt", fontWeight: 800, marginTop: 1 }}>
+            «شغلات بنات»
+          </div>
+          <div style={{ fontSize: "8pt", marginTop: 4, borderTop: "1px dotted #000", paddingTop: 3 }}>
+            تُبرز هذه الفاتورة عند الشراء للاستفادة من الخصم
+          </div>
+        </div>
+      )}
       <div style={{ textAlign: "center", lineHeight: 1.7 }}>
         <div className="latin" style={{ fontWeight: 700 }}>Thank You</div>
         {THANKS.slice(1).map((t) => <div key={t}>{t}</div>)}
