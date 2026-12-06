@@ -43,7 +43,15 @@ export function useNationalPromo(now: Date | null) {
 function RedStarSvg({ size = 16 }: { size?: number }) {
   return (
     <svg width={size} height={size} viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
-      <path d="M12 1.8l2.95 6.26 6.85.85-5.05 4.73 1.32 6.78L12 17.05l-6.07 3.37 1.32-6.78L2.2 8.91l6.85-.85L12 1.8z" />
+      <path d="M12 1.6l2.98 6.32 6.92.86-5.1 4.78 1.34 6.84L12 17.02l-6.14 3.38 1.34-6.84-5.1-4.78 6.92-.86L12 1.6z" />
+    </svg>
+  );
+}
+
+function SparkSvg({ size = 12 }: { size?: number }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+      <path d="M12 2L14.3 9.7L22 12L14.3 14.3L12 22L9.7 14.3L2 12L9.7 9.7L12 2Z" />
     </svg>
   );
 }
@@ -53,38 +61,47 @@ export function ThreeRedStars({ size = 16 }: { size?: number }) {
   return (
     <span className={s.trio} aria-hidden="true">
       <span className={s.star}><RedStarSvg size={size} /></span>
-      <span className={s.star}><RedStarSvg size={Math.round(size * 1.12)} /></span>
+      <span className={s.star}><RedStarSvg size={Math.round(size * 1.18)} /></span>
       <span className={s.star}><RedStarSvg size={size} /></span>
     </span>
   );
 }
 
 const FLOATING_STARS: { top: string; left?: string; right?: string; size: number; dur: string; delay: string; op: number }[] = [
-  { top: "14%", right: "6%", size: 15, dur: "8.5s", delay: "0s", op: 0.34 },
-  { top: "24%", left: "7%", size: 18, dur: "10s", delay: "1.4s", op: 0.3 },
-  { top: "48%", right: "4%", size: 13, dur: "9.2s", delay: "2.8s", op: 0.25 },
-  { top: "62%", left: "5%", size: 16, dur: "11s", delay: "0.8s", op: 0.28 },
-  { top: "78%", right: "10%", size: 14, dur: "9.8s", delay: "3.6s", op: 0.24 },
-  { top: "36%", left: "14%", size: 12, dur: "8.8s", delay: "4.2s", op: 0.22 },
+  { top: "12%", right: "5%", size: 18, dur: "8s", delay: "0s", op: 0.52 },
+  { top: "22%", left: "6%", size: 22, dur: "9.5s", delay: "1.1s", op: 0.46 },
+  { top: "38%", right: "10%", size: 15, dur: "7.8s", delay: "2.2s", op: 0.44 },
+  { top: "52%", left: "4%", size: 19, dur: "10.2s", delay: "0.6s", op: 0.42 },
+  { top: "68%", right: "4%", size: 17, dur: "8.8s", delay: "3.1s", op: 0.45 },
+  { top: "78%", left: "11%", size: 16, dur: "9.2s", delay: "1.8s", op: 0.4 },
+  { top: "30%", left: "15%", size: 14, dur: "8.4s", delay: "3.9s", op: 0.38 },
+  { top: "60%", right: "14%", size: 14, dur: "9.6s", delay: "4.5s", op: 0.36 },
 ];
 
-/** Ambient floating red stars & subtle trios decorating the page background. */
+const SPARKLES: { top: string; left?: string; right?: string; size: number; dur: string; delay: string }[] = [
+  { top: "16%", left: "12%", size: 11, dur: "3.2s", delay: "0.2s" },
+  { top: "28%", right: "8%", size: 13, dur: "3.8s", delay: "1.4s" },
+  { top: "48%", right: "16%", size: 10, dur: "2.9s", delay: "0.8s" },
+  { top: "72%", left: "8%", size: 12, dur: "3.6s", delay: "2.1s" },
+];
+
+/** Ambient floating red stars, trios & golden sparkles decorating the page background. */
 export function NationalStarsAmbient() {
   return (
     <div className={s.ambient} aria-hidden="true">
-      <div className={s.floatTrio} style={{ top: 22, left: "8%" }}>
-        <RedStarSvg size={11} />
+      <div className={s.floatTrio} style={{ top: 20, left: "7%" }}>
         <RedStarSvg size={13} />
-        <RedStarSvg size={11} />
+        <RedStarSvg size={16} />
+        <RedStarSvg size={13} />
       </div>
-      <div className={s.floatTrio} style={{ top: 96, right: "9%", animationDelay: "1.8s" }}>
-        <RedStarSvg size={10} />
+      <div className={s.floatTrio} style={{ top: 92, right: "8%", animationDelay: "1.6s" }}>
         <RedStarSvg size={12} />
-        <RedStarSvg size={10} />
+        <RedStarSvg size={15} />
+        <RedStarSvg size={12} />
       </div>
       {FLOATING_STARS.map((st, idx) => (
         <span
-          key={idx}
+          key={`star-${idx}`}
           className={s.floatStar}
           style={{
             top: st.top,
@@ -98,6 +115,21 @@ export function NationalStarsAmbient() {
           <RedStarSvg size={st.size} />
         </span>
       ))}
+      {SPARKLES.map((sp, idx) => (
+        <span
+          key={`sp-${idx}`}
+          className={s.sparkleDot}
+          style={{
+            top: sp.top,
+            left: sp.left,
+            right: sp.right,
+            ["--dur" as string]: sp.dur,
+            ["--delay" as string]: sp.delay,
+          } as CSSProperties}
+        >
+          <SparkSvg size={sp.size} />
+        </span>
+      ))}
     </div>
   );
 }
@@ -108,7 +140,10 @@ export function NationalDayBanner({ compact = false }: { compact?: boolean }) {
     return (
       <div className={s.compactBanner} role="region" aria-label="عرض اليوم الوطني السوري">
         <div className={s.ribbon} aria-hidden="true" />
-        <ThreeRedStars size={13} />
+        <div className={s.compactEmblem} aria-hidden="true">
+          <div className={s.emblemHalo} />
+          <ThreeRedStars size={13} />
+        </div>
         <div className={s.compactText}>
           اليوم الوطني السوري
           <span className={s.compactSub}>خصم 20% على جلسات 8 – 15 ديسمبر</span>
@@ -121,16 +156,32 @@ export function NationalDayBanner({ compact = false }: { compact?: boolean }) {
   return (
     <div className={s.banner} role="region" aria-label="عرض اليوم الوطني السوري">
       <div className={s.ribbon} aria-hidden="true" />
+      <div className={s.bannerGlowOrbs} aria-hidden="true">
+        <span className={s.bannerSpark} style={{ top: "18%", left: "18%", ["--dur" as string]: "3.1s", ["--delay" as string]: "0.2s" }}>
+          <SparkSvg size={10} />
+        </span>
+        <span className={s.bannerSpark} style={{ bottom: "18%", left: "34%", ["--dur" as string]: "3.8s", ["--delay" as string]: "1.5s" }}>
+          <SparkSvg size={8} />
+        </span>
+        <span className={s.bannerSpark} style={{ top: "24%", right: "26%", ["--dur" as string]: "2.9s", ["--delay" as string]: "0.9s" }}>
+          <SparkSvg size={9} />
+        </span>
+      </div>
       <div className={s.bannerMain}>
-        <div className={s.emblemBox}>
-          <ThreeRedStars size={16} />
+        <div className={s.emblemBox} aria-hidden="true">
+          <div className={s.emblemHalo} />
+          <ThreeRedStars size={18} />
         </div>
         <div>
+          <div className={s.bannerKicker}>
+            <span className={s.kickerDot} />
+            <span>8 ديسمبر • احتفالية اليوم الوطني</span>
+          </div>
           <div className={s.bannerTitle}>
             <span>احتفالاً باليوم الوطني السوري</span>
           </div>
           <div className={s.bannerSub}>
-            خصم استثنائي <b style={{ color: "#CE1126" }}>20%</b> على جميع جلسات العناية بالبشرة للمواعيد المحجوزة بين <b>8 و15 ديسمبر</b>
+            خصم استثنائي <span className={s.bannerHighlight}>20%</span> على جميع جلسات العناية بالبشرة للمواعيد المحجوزة بين <b className={s.bannerHighlight}>8 و15 ديسمبر</b>
           </div>
         </div>
       </div>
