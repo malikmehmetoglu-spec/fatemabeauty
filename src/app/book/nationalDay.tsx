@@ -2,20 +2,21 @@
 
 /**
  * Temporary Syrian National Day campaign on book.fatema.beauty:
- *   - Active automatically in Damascus time from Tuesday 2026-12-08 through 2026-12-15 inclusive
- *     (reverts automatically on 2026-12-16 00:00 Damascus time).
- *   - Consultations paused for the first 3 days: 2026-12-08 through 2026-12-10 inclusive (back on 2026-12-11).
- *   - 20% discount on session services when the appointment date falls in 2026-12-08..2026-12-15.
- *   - Preview before Dec 8 with `?national=1` in the URL.
+ *   - Visible & festive starting 2026-12-06 through 2026-12-15 inclusive (Damascus time),
+ *     reverting automatically on 2026-12-16 00:00 Damascus time.
+ *   - Consultations paused for 3 days: 2026-12-06 through 2026-12-08 inclusive (back on 2026-12-09).
+ *   - 20% discount applies EXCLUSIVELY to session appointments whose date falls in 2026-12-08..2026-12-15.
+ *   - Preview override with `?national=1` in the URL.
  */
 import { useEffect, useState, type CSSProperties } from "react";
 import { dayKey, money } from "@/lib/format";
 import s from "./nationalDay.module.css";
 
+export const CAMPAIGN_START = "2026-12-06";
 export const NATIONAL_START = "2026-12-08";
 export const NATIONAL_END = "2026-12-15";
-export const CONSULT_PAUSE_START = "2026-12-08";
-export const CONSULT_PAUSE_END = "2026-12-10";
+export const CONSULT_PAUSE_START = "2026-12-06";
+export const CONSULT_PAUSE_END = "2026-12-08";
 export const NATIONAL_DISCOUNT = 0.2;
 
 export function discountedSyp(price: number): number {
@@ -34,7 +35,7 @@ export function useNationalPromo(now: Date | null) {
   }, []);
 
   const today = dayKey(now ?? new Date());
-  const promoActive = preview || (today >= NATIONAL_START && today <= NATIONAL_END);
+  const promoActive = preview || (today >= CAMPAIGN_START && today <= NATIONAL_END);
   const consultPaused = preview || (today >= CONSULT_PAUSE_START && today <= CONSULT_PAUSE_END);
 
   return { promoActive, consultPaused, preview };
