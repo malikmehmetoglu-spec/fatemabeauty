@@ -15,6 +15,7 @@ import { AR_DAYS, AR_MONTHS, initials } from "@/lib/data";
 import { clock, dayKey, money } from "@/lib/format";
 import { durationLabel, levelsOfService, localPhone, normalisePhone, pubPrice, type PubCategory, type PubInfo, type PubLevel, type PubPerson, type PubResult, type PubService, type PubSlot } from "@/lib/db/publicBooking";
 import LevelPicker from "./LevelPicker";
+import { DayPromoTag, isDiscountDay, NationalDayBanner, NationalStarsAmbient, PromoPrice } from "./nationalDay";
 import { C } from "@/lib/tokens";
 import { PregnancyNotice } from "@/app/services/PregnancyNotice";
 import { AlgaePeelingNotice, isAlgaePeeling } from "./AlgaePeelingNotice";
@@ -58,6 +59,7 @@ export type BookingCtx = {
   pickCard: (k: Kind, cat: string) => void; pickService: (x: PubService) => void; pickSpecialist: (id: string | null) => void;
   pickDay: (k: string) => void; pickTime: (iso: string) => void; submit: () => void; downloadIcs: () => void; restart: () => void; fetchSlots: () => void;
   contact: string | null; waLink: string | null; siteHref: string;
+  promoActive: boolean;
 };
 
 const STEPS = ["الفئة", "الجلسة", "المستوى", "الأخصائية", "اليوم", "الساعة", "بياناتكِ", "تأكيد"];
@@ -132,13 +134,11 @@ export default function CardFlow({ ctx }: { ctx: BookingCtx }) {
   }, [c.err]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // swipe right (towards the start in RTL) = back
-  function onDown(e: React.PointerEvent) {
-    if (e.pointerType === "mouse" || step === 0) return;
+  function onDown(e: React.PointerEvent) {     if (e.pointerType === "mouse" || step === 0) return;
     if ((e.target as HTMLElement).closest("[data-noswipe],input,textarea")) return;
     dragRef.current = { x: e.clientX, y: e.clientY, on: false, dx: 0 };
   }
-  function onMove(e: React.PointerEvent) {
-    const d = dragRef.current;
+  function onMove(e: React.PointerEvent) {     const d = dragRef.current;
     if (!d) return;
     const dx = e.clientX - d.x, dy = e.clientY - d.y;
     if (!d.on) {
@@ -149,8 +149,7 @@ export default function CardFlow({ ctx }: { ctx: BookingCtx }) {
     setDrag(d.dx);
   }
   function onUp() {
-    const d = dragRef.current;
-    dragRef.current = null;
+    const d = dragRef.current;     dragRef.current = null;
     if (!d?.on) return;
     if (d.dx > 90) back(); else setDrag(0);
   }
@@ -240,7 +239,13 @@ export default function CardFlow({ ctx }: { ctx: BookingCtx }) {
                     {x.description && <span className={s.svcDesc}>{x.description}</span>}
                     <span className={s.svcMeta}>
                       <span className={s.svcDur}><Icon name="clock" size={15} color={C.accentMid} /><span className="latin">{x.minutes}</span> دقيقة</span>
-                      <b>{x.price == null ? "السعر عند الاستفسار" : pubPrice(x)}</b>
+                      <b>
+                        {x.price == null
+                          ? "السعر عند الاستفسار"
+                          : c.promoActive && !x.is_consultation && x.price > 0
+                            ? <PromoPrice price={x.price} priceFrom={x.price_from} />
+                            : pubPrice(x)}
+                      </b>
                     </span>
                   </button>
                 );
@@ -256,7 +261,7 @@ export default function CardFlow({ ctx }: { ctx: BookingCtx }) {
             {skipSession && c.service && (
               <div className={s.autoNote}><Icon name="check" size={16} color={C.accent} stroke={2.4} />اخترنا لكِ «{c.service.name}» — الخدمة الوحيدة في هذا النوع.</div>
             )}
-            <LevelPicker layout="stack" levels={c.levels} value={c.level?.id ?? null} onChange={c.pickLevel} />
+            <LevelPicker layout="stack" levels={c.levels} value={c.level?.id ?? null} onChange={c.pickLevel} discountActive={c.promoActive && !c.service?.is_consultation} />
           </div>
           <div className={s.actions}><button type="button" className={s.primary} onClick={() => go(4)}>متابعة{c.level ? ` · ${c.level.name}` : ""}<Icon name="chev" size={19} color="#fff" /></button></div>
         </>
@@ -329,7 +334,14 @@ export default function CardFlow({ ctx }: { ctx: BookingCtx }) {
                   <button key={k} type="button" disabled={!open} className={`${s.day} ${on ? s.dayOn : ""}`} onClick={() => chooseDay(k)} aria-pressed={on} aria-label={`${dayLabel(k)}${open ? "" : ` — ${offLabel}`}`}>
                     <span className={s.dayName}>{k === dayKey(c.now ?? new Date()) ? "اليوم" : AR_DAYS[weekday(k)]}</span>
                     <span className={`${s.dayNum} latin`}>{d.getUTCDate()}</span>
-                    {open ? <span className={s.dayMon}>{AR_MONTHS[d.getUTCMonth()]}</span> : <span className={s.closed}>{offLabel}</span>}
+                    {open ? (
+                      <>
+                        <span className={s.dayMon}>{AR_MONTHS[d.getUTCMonth()]}</span>
+                        {c.promoActive && c.service && !c.service.is_consultation && isDiscountDay(k) && <DayPromoTag />}
+                      </>
+                    ) : (
+                      <span className={s.closed}>{offLabel}</span>
+                    )}
                   </button>
                 );
               })}
@@ -435,7 +447,24 @@ export default function CardFlow({ ctx }: { ctx: BookingCtx }) {
             <div className={s.body}>
               <div className={s.receipt}>
                 <div className={s.receiptGlow} aria-hidden />
-                {c.service && <div className={s.rPrice}><span>{typeName}</span><b>{c.level ? c.priceText : c.service.price == null ? "السعر عند الاستفسار" : pubPrice(c.service)}</b></div>}
+                {c.service && (() => {
+                  const baseP = c.level ? c.level.price : c.service.price;
+                  const disc = c.promoActive && !c.service.is_consultation && isDiscountDay(c.day) && baseP != null && baseP > 0;
+                  return (
+                    <div className={s.rPrice}>
+                      <span>{typeName}</span>
+                      <b>
+                        {disc
+                          ? <PromoPrice price={baseP} dark />
+                          : c.level
+                            ? c.priceText
+                            : c.service.price == null
+                              ? "السعر عند الاستفسار"
+                              : pubPrice(c.service)}
+                      </b>
+                    </div>
+                  );
+                })()}
                 {rows.map(([icon, label, value, to]) => (
                   <div key={label} className={s.rRow}>
                     <span className={s.rIcon}><Icon name={icon} color="#fff" size={16} /></span>
@@ -475,7 +504,13 @@ export default function CardFlow({ ctx }: { ctx: BookingCtx }) {
           {r.level && <div className={s.miniRow}><span>المستوى</span><span>{r.level}</span></div>}
           <div className={s.miniRow}><span>اليوم</span><span>{dayLabel(dayKey(new Date(r.starts_at)))}</span></div>
           <div className={s.miniRow}><span>الساعة</span><span><span className="latin">{clock(r.starts_at)}</span> · {durationLabel(r.minutes)}</span></div>
-          {r.price != null && r.price > 0 && <div className={s.miniRow}><span>السعر</span><span>{money(r.price)}</span></div>}
+          {(() => {
+            const rDay = dayKey(new Date(r.starts_at));
+            const origP = c.level ? c.level.price : c.service?.price ?? r.price ?? null;
+            const disc = c.promoActive && !r.consult && isDiscountDay(rDay) && origP != null && origP > 0;
+            if (disc) return <div className={s.miniRow}><span>السعر</span><span><PromoPrice price={origP} /></span></div>;
+            return r.price != null && r.price > 0 ? <div className={s.miniRow}><span>السعر</span><span>{money(r.price)}</span></div> : null;
+          })()}
         </div>
         <div className={s.note} style={{ marginTop: 12 }}>الدفع في المركز قبل بدء الجلسة. نرجو الحضور قبل الموعد بعشر دقائق.</div>
         <button type="button" className={s.again} onClick={() => { c.restart(); setStep(0); setLeaving(null); }}>حجز موعد آخر</button>
@@ -532,7 +567,8 @@ export default function CardFlow({ ctx }: { ctx: BookingCtx }) {
   return (
     <div className={s.page} dir="rtl">
       <div className={s.halo} aria-hidden />
-      <header className={s.top}>
+      {c.promoActive && <NationalStarsAmbient />}
+      <header className={s.top} style={{ position: "relative", zIndex: 2 }}>
         <div className={s.bar}>
           {ready && !c.result && step > 0
             ? <button type="button" className={s.backBtn} onClick={back} aria-label="رجوع إلى الخطوة السابقة"><Icon name="back" size={20} color={C.accent} /></button>
@@ -540,6 +576,7 @@ export default function CardFlow({ ctx }: { ctx: BookingCtx }) {
           <span aria-label="فاطمة بيوتي" className={s.logo}><Logo height={40} /></span>
           {c.now && <span className={s.clock} aria-label={`الآن في دمشق ${clock(c.now)}`}><Icon name="clock" size={15} color={C.accentMid} /><b className="latin">{clock(c.now)}</b></span>}
         </div>
+        {c.promoActive && !c.result && <NationalDayBanner compact />}
         {ready && !c.result && (
           <>
             <ol className={s.progress} aria-label="مراحل الحجز">

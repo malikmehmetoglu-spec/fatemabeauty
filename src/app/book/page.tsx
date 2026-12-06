@@ -8,7 +8,7 @@
  * levels 1–2. Bookings land directly as «مؤكد» (source 'public') and the server texts an Arabic SMS confirmation.
  * The server enforces the same rules (migration 0187).
  */
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Icon, Logo } from "@/components/ui";
 import { R } from "@/lib/routes";
 import { appHref, DOMAIN } from "@/lib/hosts";
@@ -19,6 +19,7 @@ import {
   durationLabel, levelsOfService, pubPrice, type PubInfo, type PubLevel, type PubPerson, type PubResult, type PubService, type PubSlot,
 } from "@/lib/db/publicBooking";
 import LevelPicker from "./LevelPicker";
+import { DayPromoTag, isDiscountDay, NationalDayBanner, NationalStarsAmbient, PromoPrice, useNationalPromo } from "./nationalDay";
 import { C } from "@/lib/tokens";
 import s from "./book.module.css";
 import { PregnancyNotice } from "@/app/services/PregnancyNotice";
@@ -105,8 +106,16 @@ export default function PublicBookingPage() {
     return () => clearInterval(t);
   }, [load]);
 
+  const { promoActive, consultPaused } = useNationalPromo(now);
   const sessionServices = useMemo(() => (info?.services ?? []).filter((x) => !x.is_consultation), [info]);
-  const consultServices = useMemo(() => (info?.services ?? []).filter((x) => x.is_consultation), [info]);
+  const consultServices = useMemo(() => (consultPaused ? [] : (info?.services ?? []).filter((x) => x.is_consultation)), [info, consultPaused]);
+  useEffect(() => {
+    if (consultPaused && kind === "consult") {
+      setKind(null);
+      setService(null);
+      setTime(null);
+    }
+  }, [consultPaused, kind]);
   const consultReady = !!info?.consultant && consultServices.length > 0;
   const [pubCat, setPubCat] = useState<string | null>(null);
   const sessionCats = useMemo(() => (info?.categories ?? []).filter((c) => sessionServices.some((x) => x.category_id === c.key)), [info, sessionServices]);
@@ -155,7 +164,12 @@ export default function PublicBookingPage() {
   // the chosen day closed for this choice (e.g. another specialist) → move to the first open day
   useEffect(() => {
     if (!wdays || wdays.key !== wKey || !service) return;
-    if (!day || !wdays.days.includes(weekday(day))) { setDay(days.find((k) => wdays.days.includes(weekday(k))) ?? null); setTime(null); }
+    if (!day || !wdays.days.includes(weekday(day))) {
+      const pick = (promoActive ? days.find((k) => wdays.days.includes(weekday(k)) && isDiscountDay(k)) : null)
+        ?? days.find((k) => wdays.days.includes(weekday(k))) ?? null;
+      setDay(pick);
+      setTime(null);
+    }
   }, [wdays]); // eslint-disable-line react-hooks/exhaustive-deps
   const fetchSlots = useCallback(async () => {
     if (!service || !day) return;
@@ -212,13 +226,15 @@ export default function PublicBookingPage() {
     { label: "مساءً", list: visibleSlots.filter((x) => hourOf(x.starts_at) >= 17) },
   ].filter((p) => p.list.length);
 
+  const firstDefaultDay = () => (promoActive ? days.find((k) => isOpen(k) && isDiscountDay(k)) : null) ?? days.find(isOpen) ?? null;
+
   function pickCard(k: Kind, cat: string) {
     setKind(k); setTime(null); setErr("");
     if (k === "session") setPubCat(cat);
     const list = k === "consult" ? consultServices : sessionCats.length ? sessionServices.filter((x) => (cat ? x.category_id === cat : !sessionCats.some((c) => c.key === x.category_id))) : sessionServices;
     const only = list.length === 1 ? list[0] : null;
     setService(only); setSpecialist(null); setLevelId(levelsOfService(only)[0]?.id ?? null);
-    if (only) { if (!day) setDay(days.find(isOpen) ?? null); goTo(k === "consult" ? refs[2] : refs[1]); }
+    if (only) { if (!day) setDay(firstDefaultDay()); goTo(k === "consult" ? refs[2] : refs[1]); }
     else goTo(refs[1]);
   }
   function pickService(x: PubService) {
@@ -226,7 +242,7 @@ export default function PublicBookingPage() {
     setService(x); setTime(null); setErr("");
     const sp = info?.specialists.find((p) => p.id === specialist);
     if (sp?.services && !sp.services.includes(x.key)) setSpecialist(null);
-    if (!day) setDay(days.find(isOpen) ?? null);
+    if (!day) setDay(firstDefaultDay());
     if (kind === "consult" || !(info?.specialists ?? []).some((p) => !p.services || p.services.includes(x.key))) goTo(refs[2]);
   }
   function pickSpecialist(id: string | null) { setSpecialist(id); setTime(null); goTo(refs[2]); }
@@ -266,12 +282,20 @@ export default function PublicBookingPage() {
   }
 
   const step1Done = !!service;
-  const summary: [string, string, string | null][] = [
+  const baseNumericPrice = service ? (level ? level.price : service.price) : null;
+  const summaryDiscounted = promoActive && !!service && !service.is_consultation && isDiscountDay(day) && baseNumericPrice != null && baseNumericPrice > 0;
+  const summaryPriceDark: ReactNode = summaryDiscounted ? <PromoPrice price={baseNumericPrice!} dark /> : priceText;
+  const summaryPriceLight: ReactNode = summaryDiscounted ? <PromoPrice price={baseNumericPrice!} /> : priceText;
+  const summary: [string, string, ReactNode][] = [
     ["sparkle", "الفئة", kind ? (kind === "consult" ? consultCat?.name ?? "استشارة" : sessionCats.find((c) => c.key === curPubCat)?.name ?? "جلسة عناية") : null],
     ["drop", "الخدمة", serviceText],
     ["cal", "اليوم", day && service ? dayLabel(day) : null],
     ["clock", "الساعة", time ? `${clock(time)} بتوقيت حمص` : null],
-    ["wallet", "السعر", priceText],
+    ["wallet", "السعر", summaryPriceDark],
+  ];
+  const mobileSummaryRows: [string, string, ReactNode][] = [
+    ...summary.slice(0, 4),
+    ["wallet", "السعر", summaryPriceLight],
   ];
 
   const contact = info?.centre?.whatsapp || info?.centre?.phone || null;
@@ -283,7 +307,7 @@ export default function PublicBookingPage() {
     info, loadErr, load, now, kind, service, levels, level, hasLevels, minutes, priceText, pickLevel, specialist, day, time, slots, slotErr, name, setName, phone, setPhone, note, setNote, busy, err, setErr, result,
     cards, curPubCat, consultCat, sessionCats, sessionServices, consultServices, kindServices, svcCat, people, noProvider, chosenPerson,
     days: daysChecking ? [] : shownDays, isOpen, visibleSlots, freeCount, parts, pickCard, pickService, pickSpecialist, pickDay, pickTime, submit, downloadIcs, restart, fetchSlots,
-    contact, waLink, siteHref,
+    contact, waLink, siteHref, promoActive,
   }} />;
   if (phoneCards) return cardView;
 
@@ -291,11 +315,14 @@ export default function PublicBookingPage() {
     <div className={s.page} dir="rtl">
       <div className={s.halo1} aria-hidden />
       <div className={s.halo2} aria-hidden />
-      <div className={s.wrap} ref={refs.top}>
+      {promoActive && <NationalStarsAmbient />}
+      <div className={s.wrap} ref={refs.top} style={{ position: "relative", zIndex: 1 }}>
         <header className={s.nav}>
           <span aria-label="فاطمة بيوتي"><Logo height={54} /></span>
           {now && <span className={s.clockChip}><Icon name="clock" size={17} color={C.accentMid} /><span>الآن في حمص</span><b className="latin">{clock(now)}</b></span>}
         </header>
+
+        {promoActive && !result && <NationalDayBanner />}
 
         {result ? (
           <section className={s.done} aria-live="polite">
@@ -308,7 +335,13 @@ export default function PublicBookingPage() {
               {result.level && <div className={s.miniRow}><span>المستوى</span><span>{result.level}</span></div>}
               <div className={s.miniRow}><span>اليوم</span><span>{dayLabel(dayKey(new Date(result.starts_at)))}</span></div>
               <div className={s.miniRow}><span>الساعة</span><span>{clock(result.starts_at)} · {durationLabel(result.minutes)}</span></div>
-              {result.price != null && result.price > 0 && <div className={s.miniRow}><span>السعر</span><span>{money(result.price)}</span></div>}
+              {(() => {
+                const rDay = dayKey(new Date(result.starts_at));
+                const origP = baseNumericPrice ?? result.price ?? null;
+                const disc = promoActive && !result.consult && isDiscountDay(rDay) && origP != null && origP > 0;
+                if (disc) return <div className={s.miniRow}><span>السعر</span><span><PromoPrice price={origP} /></span></div>;
+                return result.price != null && result.price > 0 ? <div className={s.miniRow}><span>السعر</span><span>{money(result.price)}</span></div> : null;
+              })()}
             </div>
             <div className={s.note} style={{ marginTop: 14, textAlign: "start" }}>الدفع في المركز قبل بدء الجلسة. نرجو الحضور قبل الموعد بعشر دقائق.</div>
             <button type="button" className={s.again} onClick={restart}>حجز موعد آخر</button>
@@ -385,7 +418,14 @@ export default function PublicBookingPage() {
                             <button key={x.key} type="button" className={`${s.svc} ${service?.key === x.key ? s.svcOn : ""}`} onClick={() => pickService(x)} aria-pressed={service?.key === x.key}>
                               <span className={s.svcName}>{x.name}</span>
                               {x.description && <span className={s.svcDesc}>{x.description}</span>}
-                              <span className={s.svcMeta}><span>{x.minutes} دقيقة</span><b>{pubPrice(x)}</b></span>
+                              <span className={s.svcMeta}>
+                                <span>{x.minutes} دقيقة</span>
+                                <b>
+                                  {promoActive && !x.is_consultation && x.price != null && x.price > 0
+                                    ? <PromoPrice price={x.price} priceFrom={x.price_from} />
+                                    : pubPrice(x)}
+                                </b>
+                              </span>
                             </button>
                           ))}
                         </div>
@@ -395,7 +435,7 @@ export default function PublicBookingPage() {
                     {service && hasLevels && (
                       <>
                         <div className={s.subHead}>مستوى الجلسة</div>
-                        <LevelPicker levels={levels} value={level?.id ?? null} onChange={pickLevel} />
+                        <LevelPicker levels={levels} value={level?.id ?? null} onChange={pickLevel} discountActive={promoActive && !service.is_consultation} />
                       </>
                     )}
                     {svcCat?.not_for_pregnant && <PregnancyNotice style={{ marginTop: 14 }} />}
@@ -430,7 +470,14 @@ export default function PublicBookingPage() {
                             <button key={k} type="button" disabled={!open} className={`${s.day} ${day === k ? s.dayOn : ""}`} onClick={() => pickDay(k)} aria-pressed={day === k}>
                               <span className={s.dayName}>{k === dayKey(now ?? new Date()) ? "اليوم" : AR_DAYS[weekday(k)]}</span>
                               <span className={`${s.dayNum} latin`}>{d.getUTCDate()}</span>
-                              {open ? <span className={s.dayMon}>{AR_MONTHS[d.getUTCMonth()]}</span> : <span className={s.closedTag}>{offLabel}</span>}
+                              {open ? (
+                                <>
+                                  <span className={s.dayMon}>{AR_MONTHS[d.getUTCMonth()]}</span>
+                                  {promoActive && !service.is_consultation && isDiscountDay(k) && <DayPromoTag />}
+                                </>
+                              ) : (
+                                <span className={s.closedTag}>{offLabel}</span>
+                              )}
                             </button>
                           );
                         })}
@@ -471,7 +518,7 @@ export default function PublicBookingPage() {
                       <StepHead n={4} title="بياناتكِ" sub="الاسم ورقم الموبايل السوري مطلوبان — تصلكِ رسالة التأكيد عليه" />
                       <div className={s.mobileSummary}>
                         <div className={s.miniSum}>
-                          {summary.filter((r) => r[2]).map((r) => <div key={r[1]} className={s.miniRow}><span>{r[1]}</span><span>{r[2]}</span></div>)}
+                          {mobileSummaryRows.filter((r) => r[2]).map((r) => <div key={r[1]} className={s.miniRow}><span>{r[1]}</span><span>{r[2]}</span></div>)}
                         </div>
                       </div>
                       <div className={s.form}>
@@ -511,7 +558,7 @@ export default function PublicBookingPage() {
   return phoneCards === null ? <FlowPending cards={cardView} classic={classicView} /> : classicView;
 }
 
-function Summary({ rows }: { rows: [string, string, string | null][] }) {
+function Summary({ rows }: { rows: [string, string, ReactNode][] }) {
   return (
     <div className={s.sum}>
       <div className={s.sumGlow} aria-hidden />
@@ -531,3 +578,4 @@ function Summary({ rows }: { rows: [string, string, string | null][] }) {
     </div>
   );
 }
+
