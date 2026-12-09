@@ -131,7 +131,7 @@ begin
   for pay in select * from jsonb_array_elements(coalesce(p_payments, '[]'::jsonb)) loop
     begin m := (pay->>'method')::public.pay_method; exception when others then raise exception 'bad payment method'; end;
     begin amtn := coalesce((pay->>'amount')::numeric, 0); exception when others then raise exception 'bad amount'; end;
-    if amtn < 0 or amtn <> trunc(amtn) then raise exception 'bad amount'; end;
+    if amtn < 0 or amtn <> trunc(amtn) then raise exception 'bad amount'; end if;
     amt := amtn::int;
     if m = 'points' then raise exception 'points payment not supported'; end if;
     if m = 'package' then
