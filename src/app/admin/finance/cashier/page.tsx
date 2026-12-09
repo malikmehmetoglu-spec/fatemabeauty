@@ -492,15 +492,17 @@ function PatientPicker({ onPick }: { onPick: (w: Who) => void }) {
   );
 }
 
+const normSearch = (v: string) => v.trim().toLowerCase().replace(/[أإآ]/g, "ا").replace(/ة/g, "ه").replace(/ى/g, "ي");
 type Sellables = Awaited<ReturnType<typeof listSellables>>;
 function ItemSearch({ sellables, onAdd, stockOf, productsOnly }: { sellables?: Sellables; onAdd: (l: CartLine) => void; stockOf: (key?: string) => number; productsOnly?: boolean }) {
   const [q, setQ] = useState("");
   const s = q.trim();
+  const nq = normSearch(s);
   const hits: (CartLine & { meta: string; disabled?: boolean })[] = !s || !sellables ? [] : [
     ...(productsOnly ? [] : sellables.services).map((x) => ({ x, cat: sellables.categories.find((c) => c.key === x.category_id)?.name ?? "" }))
-      .filter(({ x, cat }) => x.name.includes(s) || cat.includes(s))
+      .filter(({ x, cat }) => normSearch(x.name).includes(nq) || normSearch(cat).includes(nq))
       .map(({ x, cat }) => ({ kind: "service" as const, ref: x.key, qty: 1, label: x.name, unit_price: x.price, meta: x.price_unknown ? "السعر غير محدد — حدّدي سعر الصرف من المالية" : `${cat || "خدمة"} · ${x.minutes} دقيقة`, disabled: x.price_unknown })),
-    ...sellables.products.filter((x) => x.barcode === s || x.name.toLowerCase().includes(s.toLowerCase()) || (x.name_ar ?? "").includes(s)).map((x) => ({ kind: "product" as const, ref: x.key, qty: 1, label: x.name + (x.name_ar ? ` — ${x.name_ar}` : ""), unit_price: x.price ?? 0, meta: `منتج · المتوفر ${stockOf(x.key)} ${x.unit}`, disabled: stockOf(x.key) <= 0 })),
+    ...sellables.products.filter((x) => x.barcode === s || normSearch(x.name).includes(nq) || normSearch(x.name_ar ?? "").includes(nq)).map((x) => ({ kind: "product" as const, ref: x.key, qty: 1, label: x.name + (x.name_ar ? ` — ${x.name_ar}` : ""), unit_price: x.price ?? 0, meta: `منتج · المتوفر ${stockOf(x.key)} ${x.unit}`, disabled: stockOf(x.key) <= 0 })),
     ...(productsOnly ? [] : sellables.packages).filter((x) => x.name.includes(s)).map((x) => ({ kind: "package" as const, ref: x.id, qty: 1, label: x.name, unit_price: x.price, meta: `باقة · ${x.sessions} جلسات` })),
   ].slice(0, 8);
   return (
