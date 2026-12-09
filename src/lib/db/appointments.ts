@@ -1,4 +1,4 @@
-"use client";
+﻿"use client";
 
 /** Appointments, queue and waitlist (live, Supabase). Booking always goes through rpc book_appointment (double-booking check). */
 import { normPhone } from "@/lib/phone";
@@ -40,7 +40,7 @@ export const endsAt = (a: Pick<Appointment, "starts_at" | "minutes"> & { extensi
 
 /** Readable Arabic message for errors raised by the booking functions. */
 export function bookingError(e: unknown) {
-  const m = e instanceof Error ? e.message : String(e);
+  const m = e instanceof Error ? e.message : (e && typeof e === "object" && "message" in e && typeof (e as { message?: unknown }).message === "string") ? (e as { message: string }).message : String(e);
   if (/^[\u0600-\u06FF]/.test(m)) return m; // already readable
   if (/slot taken/.test(m)) return "هذا الوقت حُجز للتو. اختاري وقتاً آخر.";
   if (/time in the past/.test(m)) return "هذا الوقت مضى. اختاري وقتاً لاحقاً.";
