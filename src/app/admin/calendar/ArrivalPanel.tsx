@@ -9,7 +9,7 @@
  *   3. الطباعة  — invoice receipt + queue ticket in ONE print job (80mm thermal printer, same mechanism as InvoicePrint).
  * Reception never sees «بدء الجلسة» here: specialists start from the room tablet.
  */
-import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
+import { useEffect, useMemo, useState, type CSSProperties } from "react";
 import { createPortal, flushSync } from "react-dom";
 import { Chip, ErrorNote, GhostButton, Icon, Loading, Modal, Select, SubmitButton } from "@/components/ui";
 import { useQuery } from "@/lib/db/query";
@@ -22,6 +22,7 @@ import {
   createInvoice, financeError, getInvoice, getPolicies, listPatientPackages, offerDiscount, type AppliedOffer, type CartLine, type InvoiceRow, type PayMethod,
 } from "@/lib/db/finance";
 import { clock, dayKey, money } from "@/lib/format";
+import { checkoutSessionPrice } from "@/lib/promo";
 import { permsOf } from "@/lib/permissions";
 import { useSession } from "@/lib/supabase/session";
 import { C, ICON_FILL, SELECTED } from "@/lib/tokens";
@@ -113,7 +114,6 @@ function SessionStep({ a, busy, setBusy, onDone }: { a: Appointment; busy: boole
   const [err, setErr] = useState("");
   const [conflict, setConflict] = useState(false);
   const [more, setMore] = useState<{ svc: string; lv: string }[]>([]);
-  const lock = useRef(false);
   useEffect(() => { setLv(""); setConflict(false); }, [svcKey]);
   useEffect(() => { setConflict(false); }, [sp, lv]);
 
@@ -123,10 +123,8 @@ function SessionStep({ a, busy, setBusy, onDone }: { a: Appointment; busy: boole
   const list = today.data ?? [];
 
   async function save(force: boolean) {
-    if (lock.current) return;
     if (!svcKey) { setErr("اختاري الجلسة."); return; }
     if (!sp) { setErr("اختاري الأخصائية."); return; }
-    lock.current = true;
     setBusy(true); setErr("");
     try {
       await assignVisit(a.id, svcKey, lvl?.id ?? null, sp, force);
@@ -148,7 +146,7 @@ function SessionStep({ a, busy, setBusy, onDone }: { a: Appointment; busy: boole
       await onDone(ids);
     }
     catch (e) { const m = (e as Error)?.message ?? ""; if (/حُجز للتو/.test(m)) setConflict(true); else setErr(m); }
-    finally { lock.current = false; setBusy(false); }
+    finally { setBusy(false); }
   }
 
   if (services.loading || team.loading) return <Loading />;
@@ -247,37 +245,36 @@ function PayStep({ a, extras = [], isAdmin, onIssued }: { a: Appointment; extras
   const [mode, setMode] = useState<Mode>("cash");
   const [pkgId, setPkgId] = useState<string | null>(null);
   const [pct, setPct] = useState(0);
-  const [discMode, setDiscMode] = useState<"pct" | "amt">("pct");
-  const [discAmt, setDiscAmt] = useState("");
   const [offer, setOffer] = useState<AppliedOffer | null>(null);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
 
-  const base: CartLine = { kind: "service", ref: a.service_key, qty: 1, label: (a.service?.name ?? "جلسة") + (a.level && a.level.level > 1 ? ` — ${a.level.name}` : ""), unit_price: a.price || 0 };
+  const baseEff = checkoutSessionPrice({ price: a.price || 0, isConsultation: a.service?.is_consultation, source: a.source, created_at: a.created_at, starts_at: a.starts_at });
+  const base: CartLine = { kind: "service", ref: a.service_key, qty: 1, label: (a.service?.name ?? "جلسة") + (a.level && a.level.level > 1 ? ` — ${a.level.name}` : ""), unit_price: baseEff.unitPrice };
   const pkg = usable.find((p) => p.id === pkgId) ?? null;
   const lines: CartLine[] = [mode === "package" && pkg ? { ...base, unit_price: 0 } : base];
   const sub = lines[0].unit_price;
   const maxPct = policies.data?.maxDiscount ?? 0;
-  const pcts = [0, 5, 10, 15, 20];
-  const dAmt = offer ? offerDiscount(offer, lines) : discMode === "pct" ? Math.round((sub * pct) / 100) : Math.min(sub, Math.max(0, Math.round(Number(discAmt) || 0)));
-  const needApproval = false;
+  const pcts = [0, 5, 10, 15, 20].filter((p) => isAdmin || p <= maxPct);
+  const dAmt = offer ? offerDiscount(offer, lines) : Math.round((sub * pct) / 100);
   const xtra = extras.filter((x) => !isPaid(x));
-  const lineOf = (x: Appointment): CartLine => ({ kind: "service", ref: x.service_key, qty: 1, label: (x.service?.name ?? "جلسة") + (x.level && x.level.level > 1 ? ` — ${x.level.name}` : ""), unit_price: x.price || 0 });
-  const xDisc = (x: Appointment) => offer ? 0 : Math.round(((x.price || 0) * pct) / 100);
-  const xTotal = xtra.reduce((n, x) => n + (x.price || 0) - xDisc(x), 0);
+  const xPriceOf = (x: Appointment) => checkoutSessionPrice({ price: x.price || 0, isConsultation: x.service?.is_consultation, source: x.source, created_at: x.created_at, starts_at: x.starts_at }).unitPrice;
+  const lineOf = (x: Appointment): CartLine => ({ kind: "service", ref: x.service_key, qty: 1, label: (x.service?.name ?? "جلسة") + (x.level && x.level.level > 1 ? ` — ${x.level.name}` : ""), unit_price: xPriceOf(x) });
+  const xDisc = (x: Appointment) => offer ? 0 : Math.round((xPriceOf(x) * pct) / 100);
+  const xTotal = xtra.reduce((n, x) => n + xPriceOf(x) - xDisc(x), 0);
   const total = sub - dAmt + xTotal;
   const payments: { method: PayMethod; amount: number }[] = mode === "package" ? [{ method: "package", amount: 0 }, { method: "cash", amount: total }] : [{ method: mode, amount: total }];
 
   async function issue() {
     if (mode === "package" && !pkg) { setErr("اختاري الباقة."); return; }
-    if (needApproval) { setErr("الخصم يتجاوز الحد المسموح — يحتاج موافقة الإدارة."); return; }
     setBusy(true); setErr("");
     try {
       const mainPay = payments.map((p) => p.method === "package" ? p : { ...p, amount: p.amount - xTotal });
       const inv = isPaid(a) ? null : await createInvoice({ patientId: a.patient_id, appointmentId: a.id, lines, discount: dAmt, offerCode: offer?.code ?? null, payments: mainPay, patientPackageId: mode === "package" ? pkgId : null, walkInName: a.patient_id ? null : a.walk_in_name });
       const more: InvoiceRow[] = [];
       for (const x of xtra) {
-        const amt = (x.price || 0) - xDisc(x);
+        const xp = xPriceOf(x);
+        const amt = xp - xDisc(x);
         const xi = await createInvoice({ patientId: x.patient_id, appointmentId: x.id, lines: [lineOf(x)], discount: xDisc(x), payments: [{ method: mode === "card" ? "card" : "cash", amount: amt }], walkInName: x.patient_id ? null : x.walk_in_name });
         const full = xi ? await getInvoice(xi.id).catch(() => null) : null;
         if (full) more.push(full);
@@ -293,17 +290,23 @@ function PayStep({ a, extras = [], isAdmin, onIssued }: { a: Appointment; extras
           <b style={{ fontSize: 15 }}>{base.label}</b>
           <div style={{ fontSize: 12.5, color: C.sub2 }}><span className="latin">{a.minutes}</span> د · {a.specialist?.name ?? "—"} · {a.room?.name ?? "—"}</div>
         </div>
-        <b className="latin" style={{ fontSize: 16 }}>{money(sub)}</b>
+        <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
+          {baseEff.discounted && <span style={{ fontSize: 11, fontWeight: 700, padding: "2px 7px", borderRadius: 999, background: "#e7f7ee", color: "#007a3d" }} className="latin" dir="ltr">-20%</span>}
+          <b className="latin" style={{ fontSize: 16 }}>{money(sub)}</b>
+        </div>
       </div>
-      {xtra.map((x) => (
+      {xtra.map((x) => {
+        const xp = xPriceOf(x);
+        return (
         <div key={x.id} style={{ ...box, display: "flex", justifyContent: "space-between", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
           <div style={{ lineHeight: 1.45 }}>
             <b style={{ fontSize: 15 }}>{lineOf(x).label}</b>
             <div style={{ fontSize: 12.5, color: C.sub2 }}><span className="latin">{x.minutes}</span> د · تبدأ <span className="latin">{timeOf(x)}</span> · {x.specialist?.name ?? "—"}</div>
           </div>
-          <b className="latin" style={{ fontSize: 16 }}>{money(x.price || 0)}</b>
+          <b className="latin" style={{ fontSize: 16 }}>{money(xp)}</b>
         </div>
-      ))}
+        );
+      })}
       <div>
         <div style={{ fontSize: 14, fontWeight: 700, marginBottom: 8 }}>طريقة الدفع</div>
         <div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
@@ -323,14 +326,9 @@ function PayStep({ a, extras = [], isAdmin, onIssued }: { a: Appointment; extras
         <div>
           <div style={{ fontSize: 14, fontWeight: 700, marginBottom: 8 }}>الخصم</div>
           <OfferCodeField lines={lines} offer={offer} onChange={setOffer} />
-          {!offer && (isAdmin || maxPct > 0) && (
-            <div style={{ display: "flex", flexWrap: "wrap", gap: 8, marginTop: 8, alignItems: "center" }}>
-              {pcts.map((p) => <Chip key={p} height={38} selected={discMode === "pct" && pct === p} onClick={() => { setDiscMode("pct"); setPct(p); }}>{p === 0 ? "بدون خصم" : `${p}%`}</Chip>)}
-              <Chip height={38} selected={discMode === "amt"} onClick={() => setDiscMode("amt")}>مبلغ ل.س</Chip>
-              {discMode === "amt" && (
-                <input type="number" min={0} max={sub} value={discAmt} onChange={(e) => setDiscAmt(e.target.value)} placeholder="المبلغ بالليرة"
-                  className="latin" dir="ltr" style={{ height: 38, width: 130, borderRadius: 19, border: `1px solid ${C.border}`, padding: "0 12px", fontSize: 14, outline: "none", textAlign: "center" }} />
-              )}
+          {!offer && pcts.length > 1 && (
+            <div style={{ display: "flex", flexWrap: "wrap", gap: 8, marginTop: 8 }}>
+              {pcts.map((p) => <Chip key={p} height={38} selected={pct === p} onClick={() => setPct(p)}>{p === 0 ? "بدون خصم" : `${p}%`}</Chip>)}
             </div>
           )}
         </div>

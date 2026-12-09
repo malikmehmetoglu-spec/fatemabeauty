@@ -18,6 +18,7 @@ import {
 } from "@/lib/db/finance";
 import { initials } from "@/lib/data";
 import { arDate, clock, dayRange, money } from "@/lib/format";
+import { checkoutSessionPrice } from "@/lib/promo";
 import { permsOf } from "@/lib/permissions";
 import { useSession } from "@/lib/supabase/session";
 import { C, ICON_FILL, SELECTED, SH, SH_SOFT, SHB } from "@/lib/tokens";
@@ -105,8 +106,13 @@ function Cashier() {
     getPatient(pid).then((p) => { if (live && p) setWho((w) => w ?? { type: "patient", id: p.id, name: p.name || "بدون اسم", file_no: p.file_no, phone: p.phone }); }).catch(() => {});
     return () => { live = false; };
   }, []);
-  // the booked price is the level's price (the server uses the same appointment price)
-  const pickAppt = (a: CashierAppt) => reset({ type: "appt", appt: a }, [{ kind: "service", ref: a.service_key, qty: 1, label: (a.services?.name ?? "جلسة") + (a.level && a.level.level > 1 ? ` — ${a.level.name}` : ""), unit_price: a.price || sellables.data?.services.find((x) => x.key === a.service_key)?.price || 0 }]);
+  // the booked price is the level's price (the server uses the same appointment price + temporary 20% session promo Dec 9–15)
+  const pickAppt = (a: CashierAppt) => {
+    const unitPrice = a.price
+      ? checkoutSessionPrice({ price: a.price, isConsultation: a.services?.is_consultation, source: a.source, created_at: a.created_at, starts_at: a.starts_at }).unitPrice
+      : (sellables.data?.services.find((x) => x.key === a.service_key)?.price || 0);
+    reset({ type: "appt", appt: a }, [{ kind: "service", ref: a.service_key, qty: 1, label: (a.services?.name ?? "جلسة") + (a.level && a.level.level > 1 ? ` — ${a.level.name}` : ""), unit_price: unitPrice }]);
+  };
   const ext = usePendingExtensions("cashier-ext");
   // ?appointment=<id> (from «إلى الكاشير» in جدولي / الأدوار) → that session is preselected once the list loads
   const [wantAppt, setWantAppt] = useState<string | null>(null);
@@ -130,8 +136,8 @@ function Cashier() {
   const dPct = sub ? Math.round((dAmt / sub) * 1000) / 10 : 0;
   const total = sub - dAmt;
   const maxPct = policies.data?.maxDiscount ?? 0;
-  const needApproval = false;
-  const blockedByApproval = false;
+  const needApproval = !offer && dAmt > Math.round((sub * maxPct) / 100);
+  const blockedByApproval = needApproval && !isAdmin;
 
   const payments = useMemo((): { method: PayMethod; amount: number }[] => {
     if (mode === "cash" || mode === "card") return [{ method: mode, amount: total }];

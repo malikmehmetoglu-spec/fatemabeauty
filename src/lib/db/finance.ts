@@ -1,4 +1,4 @@
-"use client";
+﻿"use client";
 
 /**
  * Finance & reports — invoices, payments, cash shifts, expenses, receivables and computed analytics.
@@ -8,6 +8,7 @@
 import { useEffect } from "react";
 import { supabase, type Tables } from "@/lib/supabase/client";
 import { dayKey, dayRange, money } from "@/lib/format";
+import { checkoutSessionPrice } from "@/lib/promo";
 import { invalidate, must, revalidate } from "./query";
 
 /** Like must(), for list queries: never null. */
@@ -124,7 +125,7 @@ export async function getPolicies() {
 
 export async function listSellables() {
   const [services, products, packages, syp, cats] = await Promise.all([
-    supabase.from("services").select("key, name, short_name, price, minutes, category_id").eq("active", true).neq("key", "open-visit").order("sort"),
+    supabase.from("services").select("key, name, short_name, price, minutes, category_id, is_consultation").eq("active", true).neq("key", "open-visit").order("sort"),
     supabase.from("products").select("key, name, name_ar, barcode, size, price, stock, unit").eq("active", true).eq("kind", "retail").not("price", "is", null).order("name"),
     supabase.from("packages").select("id, name, sessions, price, service_key").eq("active", true).order("name"),
     supabase.rpc("service_prices_syp"),
@@ -134,7 +135,7 @@ export async function listSellables() {
   const m = new Map(rows(syp).map((r) => [r.key, r.price_syp] as const));
   const order = new Map(rows(cats).map((c) => [c.key, c.sort]));
   const svc = rows(services)
-    .map((s) => ({ ...s, price: m.get(s.key) ?? 0, price_unknown: m.has(s.key) && m.get(s.key) == null }))
+    .map((s) => { const raw = m.get(s.key) ?? 0; const { unitPrice } = checkoutSessionPrice({ price: raw, isConsultation: s.is_consultation }); return { ...s, price: unitPrice, price_unknown: m.has(s.key) && m.get(s.key) == null }; })
     .sort((a, b) => (order.get(a.category_id ?? "") ?? 999) - (order.get(b.category_id ?? "") ?? 999));
   return { services: svc, products: rows(products), packages: rows(packages), categories: rows(cats) };
 }
@@ -160,7 +161,7 @@ export async function listPatientPackages(patientId: string) {
 
 /* ---------- cashier ---------- */
 
-const APPT_SELECT = "id, patient_id, walk_in_name, service_key, price, status, starts_at, finished_at, minutes, vip, patients(name, file_no, phone, vip), services(name, price), staff(name), rooms(name), invoices(id, void), level:service_levels(name, level)";
+const APPT_SELECT = "id, patient_id, walk_in_name, service_key, price, status, starts_at, finished_at, minutes, vip, source, created_at, patients(name, file_no, phone, vip), services(name, price, is_consultation), staff(name), rooms(name), invoices(id, void), level:service_levels(name, level)";
 
 /** Today's appointments the cashier cares about: finished (ready to pay), in session or checked in. Invoiced ones are flagged. */
 export async function listCashierQueue() {
