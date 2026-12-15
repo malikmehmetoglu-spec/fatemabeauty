@@ -62,6 +62,7 @@ export default function AppointmentMessagesPage() {
                     <div className={`${st.phone} latin`} dir="ltr">{showPhone(phoneOf(a))}</div>
                   </div>
                   <div className={st.tags}>
+                    {(a.prior_no_shows ?? 0) > 0 && <Tag kind="amber">لم تحضر سابقاً{(a.prior_no_shows ?? 0) > 1 ? ` (${a.prior_no_shows})` : ""}</Tag>}
                     {a.status === "pending" ? <Tag kind="amber">بانتظار التأكيد</Tag> : <Tag kind="green">مؤكد</Tag>}
                     {tab === "reminder" && !unsent(a, "confirm") && <Tag kind="plum">أُرسل التأكيد</Tag>}
                   </div>
@@ -74,7 +75,7 @@ export default function AppointmentMessagesPage() {
                 </div>
                 {can && (tab === "confirm"
                   ? <SendChannels appt={a} kind="confirm" phone={phoneOf(a)} waText={confirmText(a, centre.data ?? {})} smsText={smsConfirmText(a)} label="إرسال التأكيد عبر" />
-                  : <SendChannels appt={a} kind="reminder" phone={phoneOf(a)} waText={reminderText(a, centre.data ?? {})} smsText={smsReminderText(a)} label="إرسال التذكير عبر" />)}
+                  : <SendChannels appt={a} kind="reminder" phone={phoneOf(a)} waText={reminderText(a, centre.data ?? {}, (a.prior_no_shows ?? 0) > 0)} smsText={smsReminderText(a, (a.prior_no_shows ?? 0) > 0)} label="إرسال التذكير عبر" />)}
                 <div className={st.actions}>
                   <Link href={`${R.W_Calendar}?day=${dayKey(new Date(a.starts_at))}&open=${a.id}`} className={st.link}>فتح في التقويم</Link>
                 </div>

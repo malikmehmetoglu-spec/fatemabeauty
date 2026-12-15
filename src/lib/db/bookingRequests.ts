@@ -36,10 +36,22 @@ export async function listRecentConfirmed() {
     .order("starts_at").limit(40)) as unknown as Appointment[];
 }
 
+export type MessageAppointment = Appointment & { prior_no_shows?: number };
+
 /** «رسائل المواعيد» queues: every upcoming confirmed / pending visit (not walk-ins), soonest first. */
-export async function listUpcomingForMessages() {
-  return must(await supabase.from("appointments").select(SEL).in("status", ["confirmed", "pending"]).neq("source", "walk_in")
+export async function listUpcomingForMessages(): Promise<MessageAppointment[]> {
+  const list = must(await supabase.from("appointments").select(SEL).in("status", ["confirmed", "pending"]).neq("source", "walk_in")
     .gte("starts_at", new Date().toISOString()).order("starts_at").limit(400)) as unknown as Appointment[];
+  const ids = Array.from(new Set(list.map((a) => a.patient_id).filter((id): id is string => !!id)));
+  if (!ids.length) return list;
+  const counts = new Map<string, number>();
+  for (let i = 0; i < ids.length; i += 200) {
+    const { data } = await supabase.from("appointments").select("patient_id").in("patient_id", ids.slice(i, i + 200)).eq("status", "no_show");
+    for (const r of data ?? []) {
+      if (r.patient_id) counts.set(r.patient_id, (counts.get(r.patient_id) ?? 0) + 1);
+    }
+  }
+  return list.map((a) => ({ ...a, prior_no_shows: a.patient_id ? (counts.get(a.patient_id) ?? 0) : 0 }));
 }
 
 export async function approveBooking(id: string) {
@@ -86,11 +98,10 @@ export function waLink(phone: string | null | undefined, text: string) {
 
 const firstName = (n?: string | null) => (n ?? "").trim().replace(/\s+/g, " ");
 const when = (iso: string) => `${arDate(dateOfKey(dayKey(new Date(iso))), { year: true })} الساعة ${clock(iso)}`;
-const CENTRE_ADDRESS = "حمص, الدبلان, مقابل جامع الحسامي, بناء ابو الخير, الطابق الأول";
 const contactLines = (c: Centre) => {
   const out: string[] = [];
-  const where = c.address || c.location || CENTRE_ADDRESS;
-  out.push(`العنوان: ${where}`);
+  const where = c.address || c.location;
+  if (where) out.push(`العنوان: ${where}`);
   if (c.map_url) out.push(`الموقع على الخريطة: ${c.map_url}`);
   if (c.phone) out.push(`للتواصل: ${c.phone}`);
   return out;
@@ -115,7 +126,7 @@ export function confirmText(a: Appointment, c: Centre) {
 }
 
 /** Reminder before the visit: asks her to confirm attendance or tell us if she cancels / changes. */
-export function reminderText(a: Appointment, c: Centre) {
+export function reminderText(a: Appointment, c: Centre, hasPriorNoShow = false) {
   const nm = firstName(a.patient?.name || a.walk_in_name);
   return [
     `مرحباً ${nm}،`.replace(" ،", "،"),
@@ -128,6 +139,7 @@ export function reminderText(a: Appointment, c: Centre) {
     "",
     "نرجو تأكيد حضوركِ بالرد على هذه الرسالة،",
     "وفي حال رغبتِ بالإلغاء أو تغيير الموعد يرجى إخبارنا مسبقاً ليتسنّى لنا منح الموعد لعميلة أخرى.",
+    ...(hasPriorNoShow ? ["ملاحظة لطيفة: نودّ تنبيهكِ إلى أن عدم الحضور للموعد دون اعتذار مسبق قد يحرمنا للأسف من إمكانية تثبيت حجوزات جديدة لكِ مستقبلاً."] : []),
     "بانتظاركِ",
   ].join("\n");
 }
@@ -157,23 +169,25 @@ export function sentChannels(a: Pick<Appointment, "confirm_channels" | "confirm_
   return out;
 }
 
-const SMS_MAX = 201; // three Arabic (UCS-2) segments of 67 characters
+const SMS_MAX = 134; // two Arabic (UCS-2) segments of 67 characters
 const shortWhen = (iso: string) => {
   const d = new Date(new Date(iso).toLocaleString("en-US", { timeZone: "Asia/Damascus" }));
   const day = ["الأحد", "الاثنين", "الثلاثاء", "الأربعاء", "الخميس", "الجمعة", "السبت"][d.getDay()];
   return `${day} ${d.getDate()}/${d.getMonth() + 1} الساعة ${clock(iso)}`;
 };
-/** Fits a message into 2 SMS segments by shortening the service name first. */
-function fitSms(build: (svc: string) => string, svc: string) {
+/** Fits a message into max SMS segments by shortening the service name first. */
+function fitSms(build: (svc: string) => string, svc: string, maxLen = SMS_MAX) {
   let s = svc;
-  while (build(s).length > SMS_MAX && s.length > 8) s = s.slice(0, -2).trim();
+  while (build(s).length > maxLen && s.length > 8) s = s.slice(0, -2).trim();
   const out = build(s === svc ? s : `${s}…`);
-  return out.length > SMS_MAX ? out.slice(0, SMS_MAX) : out;
+  return out.length > maxLen ? out.slice(0, maxLen) : out;
 }
 export const smsConfirmText = (a: Appointment) =>
-  fitSms((s) => `Fatema Beauty: تم استلام حجزكِ وتأكيد موعدكِ لـ${s} يوم ${shortWhen(a.starts_at)}. العنوان: ${CENTRE_ADDRESS}. نرجو الحضور قبل 10 دقائق.`, a.service?.name ?? "الجلسة");
-export const smsReminderText = (a: Appointment) =>
-  fitSms((s) => `Fatema Beauty: تذكير بموعدكِ لـ${s} يوم ${shortWhen(a.starts_at)}. العنوان: ${CENTRE_ADDRESS}. نرجو تأكيد الحضور بالرد.`, a.service?.name ?? "الجلسة");
+  fitSms((s) => `Fatema Beauty: تم استلام حجزكِ وتأكيد موعدكِ لـ${s} يوم ${shortWhen(a.starts_at)}. نرجو الحضور قبل 10 دقائق.`, a.service?.name ?? "الجلسة");
+export const smsReminderText = (a: Appointment, hasPriorNoShow = false) =>
+  hasPriorNoShow
+    ? fitSms((s) => `Fatema Beauty: تذكير بموعدكِ لـ${s} يوم ${shortWhen(a.starts_at)}. نرجو تأكيد الحضور؛ تكرار عدم الحضور دون اعتذار قد يحرمكِ من الحجز مستقبلاً.`, a.service?.name ?? "الجلسة", 201)
+    : fitSms((s) => `Fatema Beauty: تذكير بموعدكِ لـ${s} يوم ${shortWhen(a.starts_at)}. نرجو تأكيد الحضور أو إخبارنا بالإلغاء بالرد.`, a.service?.name ?? "الجلسة");
 export const smsApologyText = (a: Appointment) =>
   fitSms((s) => `Fatema Beauty: نعتذر، تعذّر تثبيت موعد ${s} يوم ${shortWhen(a.starts_at)}. تواصلي معنا لموعد آخر.`, a.service?.name ?? "الجلسة");
 
