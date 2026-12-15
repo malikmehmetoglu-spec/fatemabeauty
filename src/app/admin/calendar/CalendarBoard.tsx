@@ -1,4 +1,4 @@
-"use client";
+﻿"use client";
 
 /** Day/week board of W_Calendar.dc.html (live, Supabase) — shared by /admin/calendar and /admin/calendar/new.
  *  Day view: time grid with one column per room or specialist (overlaps laid out side by side in lanes, card height = duration);
@@ -654,8 +654,9 @@ function ApptSearch({ onPick }: { onPick: (a: Appointment) => void }) {
 /* ---------------- filters ---------------- */
 type Filters = { service: string; specialist: string; status: string; source: string; vip: boolean; unpaid: boolean };
 const NO_FILTERS: Filters = { service: "", specialist: "", status: "", source: "", vip: false, unpaid: false };
-const GROUPS: [string, string][] = [["hair", "جلسات الشعر"], ["skin", "جلسات البشرة"], ["consult", "الاستشارات"]];
+const GROUPS: [string, string][] = [["hair", "جلسات الشعر"], ["skin", "جلسات البشرة"], ["lash", "جلسات اللاش ليفتنج"], ["consult", "الاستشارات"]];
 const groupOf = (a: Appointment) => a.service?.is_consultation || a.service?.category_id === "consult" ? "consult"
+  : a.service_key === "lash-lift" || a.service?.category_id === "lashes" ? "lash"
   : a.service?.category_id === "hair" ? "hair" : a.service_key === "open-visit" ? "" : "skin";
 const SOURCE_LABEL: Record<string, string> = { public: "رابط الحجز", app: "التطبيق", reception: "الاستقبال", walk_in: "حضور مباشر", admin: "الإدارة" };
 function passes(a: Appointment, f: Filters) {
