@@ -138,7 +138,7 @@ function SessionStep({ a, busy, setBusy, onDone }: { a: Appointment; busy: boole
         const xl = levelsOf(levels.data, xs.key).find((l) => l.id === x.lv) ?? levelsOf(levels.data, xs.key)[0] ?? null;
         const row = await book({ service: xs.key, day: dayKey(at), time: clock(at.toISOString()), specialist: sp, room: xs.room_id ?? null,
           patient: a.patient_id ?? null, walkInName: a.patient_id ? undefined : a.walk_in_name ?? undefined, walkInPhone: a.patient_id ? undefined : a.walk_in_phone ?? undefined,
-          source: "walk_in", level: xl?.id ?? null });
+          source: "reception", level: xl?.id ?? null });
         const id = (Array.isArray(row) ? row[0] : row as { id?: string } | null)?.id;
         if (id) ids.push(id);
         at = new Date(at.getTime() + (xl?.minutes ?? xs.minutes ?? 30) * 60000);

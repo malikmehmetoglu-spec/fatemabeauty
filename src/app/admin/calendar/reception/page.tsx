@@ -206,7 +206,7 @@ export default function ReceptionPage() {
       {arrive && <ArrivalPanel appt={arrive} onClose={() => { setArrive(null); invalidate("appointments"); }} />}
       <AppointmentDialog appt={details} onClose={() => setDetails(null)} />
       {reprint && <ReprintDialog a={reprint} onClose={() => setReprint(null)} />}
-      {walkIn && <WalkInDialog onClose={() => setWalkIn(false)} onBooked={(a) => { setWalkIn(false); setArrive(a); }} />}
+      {walkIn && <WalkInDialog today={q.data ?? []} onClose={() => setWalkIn(false)} onBooked={(a) => { setWalkIn(false); setArrive(a); }} onOpenExisting={(a) => { setWalkIn(false); setArrive(a); }} />}
     </AdminShell>
   );
 }
@@ -339,15 +339,26 @@ function ReprintDialog({ a, onClose }: { a: Appointment; onClose: () => void }) 
 
 /* ---------- walk-in without appointment ---------- */
 
-function WalkInDialog({ onClose, onBooked }: { onClose: () => void; onBooked: (a: Appointment) => void }) {
+function WalkInDialog({ today, onClose, onBooked, onOpenExisting }: { today: Appointment[]; onClose: () => void; onBooked: (a: Appointment) => void; onOpenExisting: (a: Appointment) => void }) {
   const [name, setName] = useState("");
   const [phone, setPhone] = useState("");
   const [dob, setDob] = useState("");
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
   const lock = useRef(false);
+
+  const corePhone = phone.replace(/\D/g, "").replace(/^(00963|963|0)/, "");
+  const existingToday = corePhone.length >= 8
+    ? today.find((a) => {
+        if (a.source === "walk_in" || a.status === "cancelled" || a.status === "no_show") return false;
+        const p1 = (a.patient?.phone ?? "").replace(/\D/g, "").replace(/^(00963|963|0)/, "");
+        const p2 = (a.walk_in_phone ?? "").replace(/\D/g, "").replace(/^(00963|963|0)/, "");
+        return (p1.length >= 8 && p1 === corePhone) || (p2.length >= 8 && p2 === corePhone);
+      }) ?? null
+    : null;
+
   async function save() {
-    if (lock.current) return;
+    if (lock.current || existingToday) return;
     const digits = phone.replace(/[\s-]/g, "");
     if (!name.trim()) { setErr("اكتبي اسم المراجِعة."); return; }
     if (!phoneOk(digits)) { setErr(PHONE_ERR); return; }
@@ -366,11 +377,18 @@ function WalkInDialog({ onClose, onBooked }: { onClose: () => void; onBooked: (a
   }
   return (
     <Modal open onClose={onClose} title="حضور بدون موعد" width={480}
-      footer={<SubmitButton busy={busy} onClick={save}>متابعة لتسجيل الوصول</SubmitButton>}>
+      footer={existingToday
+        ? <SubmitButton onClick={() => onOpenExisting(existingToday)}>فتح موعدها اليوم ({timeOf(existingToday)})</SubmitButton>
+        : <SubmitButton busy={busy} onClick={save}>متابعة لتسجيل الوصول</SubmitButton>}>
       <div style={{ fontSize: 13.5, color: C.sub, lineHeight: 1.6 }}>تُفتح زيارة الآن، ثم تحدّدين الجلسة والأخصائية وتدفع المراجِعة وتُطبع التذكرة.</div>
       <TextInput label="اسم المراجِعة" value={name} onChange={setName} required />
       <TextInput label="رقم الهاتف" value={phone} onChange={setPhone} placeholder="09xxxxxxxx" dir="ltr" type="tel" required />
       <BirthDateSelect value={dob} onChange={setDob} label="تاريخ الميلاد (اختياري)" />
+      {existingToday && (
+        <div style={{ borderRadius: 16, padding: "12px 14px", background: "#FBEAF1", border: "1px solid #F4CEDE", color: C.danger, fontSize: 13.5, fontWeight: 700, lineHeight: 1.6 }}>
+          لا يمكن تسجيل حضور مباشر — للمراجِعة <b>{personName(existingToday)}</b> موعد محجوز بالفعل اليوم الساعة <span className="latin">{timeOf(existingToday)}</span> ({existingToday.service?.short_name ?? existingToday.service?.name ?? "جلسة"}). افتحي موعدها وأتمّي إجراءاته.
+        </div>
+      )}
       {err && <ErrorNote>{err}</ErrorNote>}
     </Modal>
   );
