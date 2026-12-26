@@ -128,20 +128,27 @@ function SessionStep({ a, busy, setBusy, onDone }: { a: Appointment; busy: boole
     setBusy(true); setErr("");
     try {
       await assignVisit(a.id, svcKey, lvl?.id ?? null, sp, force);
-      // extra sessions: back-to-back after the first one, same specialist, same client
+      // extra sessions: different categories share the exact same start time; same category chains back-to-back
       const ids: string[] = [];
       const main = await getAppointment(a.id);
-      let at = new Date(main ? endsAt(main) : Date.now());
+      const mainSvc = (services.data ?? []).find((s) => s.key === svcKey);
+      const baseStart = new Date(main ? main.starts_at : Date.now()).getTime();
+      const baseEnd = new Date(main ? endsAt(main) : Date.now()).getTime();
+      const catEnd = new Map<string, number>([[mainSvc?.category_id ?? svcKey, baseEnd]]);
       for (const x of more) {
         const xs = (services.data ?? []).find((s) => s.key === x.svc);
         if (!xs) continue;
         const xl = levelsOf(levels.data, xs.key).find((l) => l.id === x.lv) ?? levelsOf(levels.data, xs.key)[0] ?? null;
+        const durMs = (xl?.minutes ?? xs.minutes ?? 30) * 60000;
+        const catKey = xs.category_id ?? xs.key;
+        const slotMs = catEnd.get(catKey) ?? baseStart;
+        const at = new Date(slotMs);
         const row = await book({ service: xs.key, day: dayKey(at), time: clock(at.toISOString()), specialist: sp, room: xs.room_id ?? null,
           patient: a.patient_id ?? null, walkInName: a.patient_id ? undefined : a.walk_in_name ?? undefined, walkInPhone: a.patient_id ? undefined : a.walk_in_phone ?? undefined,
           source: "reception", level: xl?.id ?? null });
         const id = (Array.isArray(row) ? row[0] : row as { id?: string } | null)?.id;
         if (id) ids.push(id);
-        at = new Date(at.getTime() + (xl?.minutes ?? xs.minutes ?? 30) * 60000);
+        catEnd.set(catKey, slotMs + durMs);
       }
       await onDone(ids);
     }
@@ -217,7 +224,7 @@ function SessionStep({ a, busy, setBusy, onDone }: { a: Appointment; busy: boole
           })}
           <button type="button" onClick={() => setMore([...more, { svc: (services.data ?? []).find((s) => s.key !== svcKey && !s.is_online && s.key !== "open-visit")?.key ?? svcKey, lv: "" }])}
             style={{ alignSelf: "flex-start", height: 40, padding: "0 16px", borderRadius: 20, border: `1px dashed ${C.accent}`, background: C.white, color: C.accent, fontWeight: 700, fontSize: 13.5, fontFamily: "inherit" }}>+ إضافة جلسة أخرى</button>
-          {more.length > 0 && <div style={{ fontSize: 12.5, color: C.sub2 }}>تُحجز كل جلسة بعد التي قبلها مع الأخصائية نفسها، وتُدفع كلها في الخطوة التالية.</div>}
+          {more.length > 0 && <div style={{ fontSize: 12.5, color: C.sub2 }}>الجلسات من تصنيفات مختلفة تُحجز في نفس الموعد معاً، والجلسات من نفس التصنيف تُحجز تباعاً، وتُدفع كلها في الخطوة التالية.</div>}
         </div>
       )}
       {conflict && (

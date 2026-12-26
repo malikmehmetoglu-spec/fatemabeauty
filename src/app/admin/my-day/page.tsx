@@ -34,7 +34,8 @@ export default function MyDayPage() {
   const waiting = mine.filter((a) => a.status === "checked_in");
   const upcoming = mine.filter((a) => a.status === "pending" || a.status === "confirmed");
   const finished = mine.filter((a) => a.status === "done" || a.status === "no_show");
-  const current = mine.find((a) => a.status === "in_session");
+  const currents = mine.filter((a) => a.status === "in_session");
+  const current = currents[0];
   const left = mine.filter((a) => ["pending", "confirmed", "checked_in"].includes(a.status));
   const next = waiting[0] ?? upcoming[0];
 
@@ -74,25 +75,29 @@ export default function MyDayPage() {
               ))}
             </div>
 
-            {current ? (
-              <div style={{ ...DARK, borderRadius: 28, padding: "20px 22px", position: "relative", overflow: "hidden" }}>
-                <div style={{ display: "flex", alignItems: "flex-start", justifyContent: "space-between", gap: 12, flexWrap: "wrap" }}>
-                  <div style={{ minWidth: 0, flex: "1 1 220px" }}>
-                    <div style={{ fontSize: 13, color: C.onDark }}>الجلسة الحالية · منذ {clock(current.started_at ?? current.starts_at)}</div>
-                    <div style={{ fontSize: 24, fontWeight: 700, marginTop: 4 }}>{isVip(current) && <VipStar size={20} style={{ marginInlineEnd: 6 }} />}{personName(current)}</div>
-                    <div style={{ fontSize: 14, color: "#F2E6F4" }}>{current.service?.name}{current.level && current.level.level > 1 ? ` · ${current.level.name}` : ""} · {current.room?.name ?? "بدون غرفة"} · حتى {clock(endsAt({ starts_at: current.started_at ?? current.starts_at, minutes: current.minutes, extension_minutes: current.extension_minutes }))}{current.extension_minutes ? ` · مُدّدت ${current.extension_minutes} د` : ""}</div>
+            {currents.length > 0 ? (
+              <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
+                {currents.map((cur) => (
+                  <div key={cur.id} style={{ ...DARK, borderRadius: 28, padding: "20px 22px", position: "relative", overflow: "hidden" }}>
+                    <div style={{ display: "flex", alignItems: "flex-start", justifyContent: "space-between", gap: 12, flexWrap: "wrap" }}>
+                      <div style={{ minWidth: 0, flex: "1 1 220px" }}>
+                        <div style={{ fontSize: 13, color: C.onDark }}>{currents.length > 1 ? "جلسة جارية" : "الجلسة الحالية"} · منذ {clock(cur.started_at ?? cur.starts_at)}</div>
+                        <div style={{ fontSize: 24, fontWeight: 700, marginTop: 4 }}>{isVip(cur) && <VipStar size={20} style={{ marginInlineEnd: 6 }} />}{personName(cur)}</div>
+                        <div style={{ fontSize: 14, color: "#F2E6F4" }}>{cur.service?.name}{cur.level && cur.level.level > 1 ? ` · ${cur.level.name}` : ""} · {cur.room?.name ?? "بدون غرفة"} · حتى {clock(endsAt({ starts_at: cur.started_at ?? cur.starts_at, minutes: cur.minutes, extension_minutes: cur.extension_minutes }))}{cur.extension_minutes ? ` · مُدّدت ${cur.extension_minutes} د` : ""}</div>
+                      </div>
+                      <SessionTimer a={cur} dark />
+                    </div>
+                    <div style={{ marginTop: 14 }}>
+                      <ExtendRequest apptId={cur.id} pending={(ext.data ?? []).find((e) => e.appointment_id === cur.id)} dark onError={setErr} />
+                    </div>
+                    <div style={{ display: "flex", gap: 10, marginTop: 16, flexWrap: "wrap" }}>
+                      <SubmitButton busy={busy === cur.id + "done"} onClick={() => go(cur, "done")} style={{ background: C.white, color: C.accent }}>إنهاء الجلسة</SubmitButton>
+                      <Link href={`${R.W_SessionNote}?appointment=${cur.id}${cur.patient_id ? `&patient=${cur.patient_id}` : ""}`} style={{ height: 50, borderRadius: 25, padding: "0 20px", border: "1px solid rgba(255,255,255,0.4)", color: C.white, display: "inline-flex", alignItems: "center", gap: 8, fontWeight: 600 }}>
+                        <Icon name="clip" color="#FFFFFF" size={17} />ملاحظات الجلسة
+                      </Link>
+                    </div>
                   </div>
-                  <SessionTimer a={current} dark />
-                </div>
-                <div style={{ marginTop: 14 }}>
-                  <ExtendRequest apptId={current.id} pending={(ext.data ?? []).find((e) => e.appointment_id === current.id)} dark onError={setErr} />
-                </div>
-                <div style={{ display: "flex", gap: 10, marginTop: 16, flexWrap: "wrap" }}>
-                  <SubmitButton busy={busy === current.id + "done"} onClick={() => go(current, "done")} style={{ background: C.white, color: C.accent }}>إنهاء الجلسة</SubmitButton>
-                  <Link href={`${R.W_SessionNote}?appointment=${current.id}${current.patient_id ? `&patient=${current.patient_id}` : ""}`} style={{ height: 50, borderRadius: 25, padding: "0 20px", border: "1px solid rgba(255,255,255,0.4)", color: C.white, display: "inline-flex", alignItems: "center", gap: 8, fontWeight: 600 }}>
-                    <Icon name="clip" color="#FFFFFF" size={17} />ملاحظات الجلسة
-                  </Link>
-                </div>
+                ))}
               </div>
             ) : (
               <div style={{ borderRadius: 28, padding: "18px 22px", background: C.white, border: "1px dashed #E1CDE6", color: C.sub, fontSize: 14 }}>لا جلسة جارية الآن.</div>

@@ -206,19 +206,23 @@ function BookingDialog({ onClose, onVip }: { onClose: () => void; onVip: () => v
         walkInName: walk ? name : undefined, walkInPhone: walk ? phone : undefined,
         source: walk ? "walk_in" : "reception", checkIn: walk && checkIn, level: lvl?.id ?? null,
       });
-      // extra services in the same visit: chained back-to-back after the first one
+      // extra services in the same visit: different categories share the exact same start time; same category chains back-to-back
       const d0 = walk ? dayKey() : day;
-      let at = toM(t) + lvMin;
+      const startMin0 = toM(t);
+      const catEnd = new Map<string, number>([[svc.category_id ?? svc.key, startMin0 + lvMin]]);
       const fp = pid ?? (first as { patient_id?: string | null } | null)?.patient_id ?? null;
       for (const x of extras) {
         const xs = (services.data ?? []).find((s) => s.key === x.svc);
         if (!xs) continue;
         const xl = levelsOf(levels.data, xs.key).find((l) => l.id === x.lv) ?? levelsOf(levels.data, xs.key)[0] ?? null;
-        const hhmm = `${String(Math.floor(at / 60)).padStart(2, "0")}:${String(at % 60).padStart(2, "0")}`;
+        const dur = xl?.minutes ?? xs.minutes ?? 30;
+        const catKey = xs.category_id ?? xs.key;
+        const slotMin = catEnd.get(catKey) ?? startMin0;
+        const hhmm = `${String(Math.floor(slotMin / 60)).padStart(2, "0")}:${String(slotMin % 60).padStart(2, "0")}`;
         await book({ service: xs.key, day: d0, time: hhmm, specialist: effSp || null, room: xs.room_id ?? null, patient: fp,
           walkInName: walk && !fp ? name : undefined, walkInPhone: walk && !fp ? phone : undefined,
-          source: walk ? "walk_in" : "reception", level: xl?.id ?? null });
-        at += xl?.minutes ?? xs.minutes ?? 30;
+          source: walk ? "walk_in" : "reception", checkIn: walk && checkIn, level: xl?.id ?? null });
+        catEnd.set(catKey, slotMin + dur);
       }
       onClose();
     } catch (e) {
@@ -349,7 +353,7 @@ function BookingDialog({ onClose, onVip }: { onClose: () => void; onVip: () => v
             })}
             <button type="button" onClick={() => setExtras([...extras, { svc: (services.data ?? []).find((s) => s.key !== svc?.key && s.key !== OPEN_VISIT)?.key ?? svc?.key ?? "", lv: "" }])}
               style={{ alignSelf: "flex-start", height: 40, padding: "0 16px", borderRadius: 20, border: `1px dashed ${C.accent}`, background: C.white, color: C.accent, fontWeight: 700, fontSize: 13.5, fontFamily: "inherit" }}>+ إضافة خدمة أخرى</button>
-            {extras.length > 0 && <div style={{ fontSize: 12.5, color: C.sub2, lineHeight: 1.6 }}>تُحجز كل خدمة مباشرة بعد التي قبلها، مع الأخصائية نفسها.</div>}
+            {extras.length > 0 && <div style={{ fontSize: 12.5, color: C.sub2, lineHeight: 1.6 }}>الخدمات من تصنيفات مختلفة تُحجز وتظهر في نفس الموعد معاً، والخدمات من نفس التصنيف تُحجز تباعاً.</div>}
           </div>
 
           </>)}

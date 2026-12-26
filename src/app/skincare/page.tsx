@@ -183,9 +183,13 @@ export default function SkincareScreen() {
   }
 
   const startSession = (a: Appointment, specialistId: string) => {
+    const sameClientRunning = selectedRunning.some(
+      (r) => (r.patient_id && a.patient_id && r.patient_id === a.patient_id) || personName(r) === personName(a)
+    );
     if (
       selectedRunning.length > 0 &&
-      !window.confirm(`لديكِ جلسة جارية حالياً، هل تريدين بدء جلسة ${personName(a)} أيضاً؟`)
+      !sameClientRunning &&
+      !window.confirm(`لديكِ جلسة جارية حالياً لعميلة أخرى، هل تريدين بدء جلسة ${personName(a)} أيضاً؟`)
     ) {
       return;
     }
