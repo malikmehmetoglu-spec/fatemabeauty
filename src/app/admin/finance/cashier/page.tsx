@@ -30,6 +30,7 @@ import { qtyAt } from "@/lib/db/products";
 import { getPatient } from "@/lib/db/patients";
 import css from "../finance.module.css";
 import SimplePos from "./SimplePos";
+import { ReturnDialog } from "./ReturnDialog";
 import { ExtensionRequests, usePendingExtensions } from "../../queue/session-ui";
 
 type Who =
@@ -81,6 +82,7 @@ function Cashier() {
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   const [issued, setIssued] = useState<InvoiceRow | null>(null);
+  const [retOpen, setRetOpen] = useState(false);
 
   const patientId = who?.type === "appt" ? who.appt.patient_id : who?.type === "patient" ? who.id : null;
   const pkgs = useQuery(["patients", "packages", patientId], () => listPatientPackages(patientId as string), { enabled: !!patientId });
@@ -188,10 +190,21 @@ function Cashier() {
   const receipt = useInvoicePrint();
 
   return (
-    <AdminShell active="المالية" title={posOnly ? "نقطة البيع" : "الكاشير"} subtitle={nowLabel} actions={posOnly ? undefined :
-      <Link href={R.W_Invoices} style={{ height: 46, borderRadius: 23, border: "1px solid #FFFFFF", background: C.white, boxShadow: SHB, color: C.accent, fontSize: 13.5, fontWeight: 600, display: "inline-flex", alignItems: "center", gap: 7, padding: "0 16px", whiteSpace: "nowrap" }}>
-        <Icon name="receipt" color={C.accent} size={17} stroke={1.9} />كل الفواتير
-      </Link>}>
+    <AdminShell active="المالية" title={posOnly ? "نقطة البيع" : "الكاشير"} subtitle={nowLabel} actions={
+      <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
+        <button
+          type="button"
+          onClick={() => setRetOpen(true)}
+          style={{ height: 46, borderRadius: 23, border: "1px solid #F4CEDE", background: "#FFF6FA", boxShadow: SHB, color: C.danger, fontSize: 13.5, fontWeight: 700, display: "inline-flex", alignItems: "center", gap: 7, padding: "0 16px", whiteSpace: "nowrap" }}
+        >
+          <Icon name="refresh" color={C.danger} size={17} stroke={1.9} />إرجاع أدوية
+        </button>
+        {!posOnly && (
+          <Link href={R.W_Invoices} style={{ height: 46, borderRadius: 23, border: "1px solid #FFFFFF", background: C.white, boxShadow: SHB, color: C.accent, fontSize: 13.5, fontWeight: 600, display: "inline-flex", alignItems: "center", gap: 7, padding: "0 16px", whiteSpace: "nowrap" }}>
+            <Icon name="receipt" color={C.accent} size={17} stroke={1.9} />كل الفواتير
+          </Link>
+        )}
+      </div>}>
       <ExtensionRequests list={ext.data ?? []} />
       <div className={css.cashier}>
         {/* ---------- left: who pays ---------- */}
@@ -424,6 +437,18 @@ function Cashier() {
           </div>
         </div>
       </div>
+      <ReturnDialog
+        open={retOpen}
+        onClose={() => setRetOpen(false)}
+        products={sellables.data?.products ?? []}
+        patientId={patientId}
+        defaultName={who?.type === "walkin" ? who.name : null}
+        staffName={staff?.name}
+        onDone={(row) => {
+          setIssued(row);
+          receipt.print(row, { staff: staff?.name });
+        }}
+      />
       {receipt.node}
     </AdminShell>
   );

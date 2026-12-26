@@ -16,7 +16,7 @@ import { InvoiceDialog } from "./InvoiceDialog";
 import { InvoiceActions, useInvoicePrint } from "../InvoicePrint";
 import css from "../finance.module.css";
 
-type F = "all" | "cash" | "card" | "package" | "gift" | "withdrawal" | "open" | "void";
+type F = "all" | "cash" | "card" | "package" | "gift" | "withdrawal" | "return" | "open" | "void";
 const METHOD_TAG: Record<string, TagKind> = { cash: "pink", card: "gray", package: "lilac", points: "plum", gift: "green", withdrawal: "amber" };
 
 export default function Page() {
@@ -34,13 +34,13 @@ export default function Page() {
   const m = byMethod(live);
   const received = live.reduce((s, i) => s + collected(i), 0);
   const due = live.reduce((s, i) => s + outstanding(i), 0);
-  const count = (k: F) => (k === "all" ? live.length : k === "open" ? live.filter((i) => !i.paid).length : k === "void" ? all.length - live.length : live.filter((i) => i.method === k).length);
-  const list = (f === "void" ? all.filter((i) => i.void) : f === "all" ? live : f === "open" ? live.filter((i) => !i.paid) : live.filter((i) => i.method === f))
+  const count = (k: F) => (k === "all" ? live.length : k === "open" ? live.filter((i) => !i.paid).length : k === "void" ? all.length - live.length : k === "return" ? live.filter((i) => i.total < 0).length : live.filter((i) => i.method === k && i.total >= 0).length);
+  const list = (f === "void" ? all.filter((i) => i.void) : f === "all" ? live : f === "open" ? live.filter((i) => !i.paid) : f === "return" ? live.filter((i) => i.total < 0) : live.filter((i) => i.method === f && i.total >= 0))
     .filter((i) => !q || customerName(i).includes(q) || i.no.includes(q) || String(i.patients?.file_no ?? "").includes(q));
   const isToday = day === dayKey();
 
   const exportCsv = () => downloadCsv(`invoices-${day}.csv`, ["رقم", "الوقت", "المراجعة", "البنود", "الدفع", "المجموع", "الخصم", "كود الخصم", "الصافي", "المقبوض", "الحالة"],
-    list.map((i) => [i.no, clock(i.created_at), customerName(i), (i.invoice_items ?? []).map((x) => `${x.label}×${x.qty}`).join(" + "), (i.invoice_payments ?? []).filter((p) => p.amount > 0).length > 1 ? (i.invoice_payments ?? []).filter((p) => p.amount > 0).map((p) => `${PAY_LABEL[p.method]} ${p.amount}`).join(" + ") : PAY_LABEL[i.method], i.subtotal, i.discount, i.offer_code ?? "", i.total, collected(i), i.void ? "ملغاة" : i.paid ? "مدفوعة" : "غير مكتملة"]));
+    list.map((i) => [i.no, clock(i.created_at), customerName(i), (i.invoice_items ?? []).map((x) => `${x.label}×${Math.abs(x.qty)}`).join(" + "), i.total < 0 ? `مرتجع (${PAY_LABEL[i.method]})` : (i.invoice_payments ?? []).filter((p) => p.amount > 0).length > 1 ? (i.invoice_payments ?? []).filter((p) => p.amount > 0).map((p) => `${PAY_LABEL[p.method]} ${p.amount}`).join(" + ") : PAY_LABEL[i.method], i.subtotal, i.discount, i.offer_code ?? "", i.total, collected(i), i.void ? "ملغاة" : i.total < 0 ? "مرتجع" : i.paid ? "مدفوعة" : "غير مكتملة"]));
 
   return (
     <AdminShell active="المالية" title="الفواتير" subtitle={`${arDate(new Date(`${day}T12:00:00`))}${isToday ? ` · آخر تحديث ${clock()}` : ""}`} actions={
@@ -48,14 +48,14 @@ export default function Page() {
       <div style={{ display: "flex", flexDirection: "column", gap: 16 }}>
         <div className={css.stats}>
           <StatCard label={isToday ? "فواتير اليوم" : "فواتير اليوم المختار"} value={live.length} sub={all.length - live.length ? `${all.length - live.length} ملغاة` : "صادرة في هذا اليوم"} icon="receipt" />
-          <StatCard label="نقدي" value={<Big n={m.cash} />} sub="مقبوض على فواتير هذا اليوم" icon="cash" />
+          <StatCard label="نقدي" value={<Big n={m.cash} />} sub="صافي النقدي بعد المرتجعات" icon="cash" />
           <StatCard label="بطاقة" value={<Big n={m.card} />} sub={m.package ? `و ${live.filter((i) => i.patient_package_id).length} جلسة من باقات` : "خارج الدرج"} icon="card" />
           <StatCard dark label="إجمالي المقبوض" value={<Big n={received} />} sub={due ? `متبقٍ غير مدفوع ${money(due)}` : "لا مبالغ متبقية"} icon="wallet" />
         </div>
 
         <div className={css.toolbar}>
           <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
-            {([["all", "الكل"], ["cash", "نقدي"], ["card", "بطاقة"], ["package", "باقة"], ["gift", "هدية"], ["withdrawal", "سحب"], ["open", "غير مكتملة"], ["void", "ملغاة"]] as [F, string][]).map(([k, t]) => (
+            {([["all", "الكل"], ["cash", "نقدي"], ["card", "بطاقة"], ["package", "باقة"], ["gift", "هدية"], ["withdrawal", "سحب"], ["return", "مرتجع"], ["open", "غير مكتملة"], ["void", "ملغاة"]] as [F, string][]).map(([k, t]) => (
               <Pill key={k} on={f === k} onClick={() => setF(k)}>{t} ({count(k)})</Pill>
             ))}
           </div>
@@ -82,6 +82,7 @@ export default function Page() {
             {list.map((i) => {
               const name = customerName(i);
               const isFree = i.method === "gift" || i.method === "withdrawal";
+              const isReturn = i.total < 0;
               return (
                 <div key={i.id} className={css.tr} style={{ opacity: i.void ? 0.55 : 1 }}>
                   <div style={{ flex: 1.3, minWidth: 0 }}><span dir="ltr" style={{ ...LATIN, fontSize: 13, fontWeight: 500 }}>{i.no}</span></div>
@@ -92,13 +93,13 @@ export default function Page() {
                   </div>
                   <div style={{ flex: 1.7, minWidth: 0, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}><span className={css.cellLabel}>البنود</span>{invoiceTitle(i)}</div>
                   <div style={{ flex: 1.1, minWidth: 0, color: C.sub, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}><span className={css.cellLabel}>الأخصائية</span>{i.appointments?.staff?.name ?? "—"}</div>
-                  <div style={{ flex: 0.9, minWidth: 0 }}><Tag kind={METHOD_TAG[i.method]}>{new Set((i.invoice_payments ?? []).map((p) => p.method)).size > 1 ? "مقسّم" : PAY_LABEL[i.method]}</Tag></div>
+                  <div style={{ flex: 0.9, minWidth: 0 }}><Tag kind={isReturn ? "amber" : METHOD_TAG[i.method]}>{isReturn ? `مرتجع · ${PAY_LABEL[i.method]}` : new Set((i.invoice_payments ?? []).map((p) => p.method)).size > 1 ? "مقسّم" : PAY_LABEL[i.method]}</Tag></div>
                   <div style={{ flex: 1.1, minWidth: 0, lineHeight: 1.35 }}>
-                    <Amount n={i.total} />
+                    <Amount n={i.total} color={isReturn ? C.danger : undefined} />
                     {isFree && i.subtotal > 0 && <div style={{ fontSize: 11, color: C.sub2 }}>قيمة {money(i.subtotal, false)}</div>}
                     {i.offer_code && <div dir="ltr" title="كود الخصم" style={{ ...LATIN, fontSize: 11, fontWeight: 600, color: C.okDeep, textAlign: "right" }}>{i.offer_code}</div>}
                   </div>
-                  <div style={{ flex: 1, minWidth: 0 }}><Status i={i} /></div>
+                  <div style={{ flex: 1, minWidth: 0 }}>{isReturn && !i.void ? <Tag kind="amber">مرتجع</Tag> : <Status i={i} />}</div>
                   <div className={css.tight} style={{ flex: 1.1, minWidth: 0, display: "flex", gap: 6, justifyContent: "flex-end" }}>
                     <InvoiceActions compact inv={i} onPrint={receipt.print} extras={{ staff: i.created_by ? names.data?.[i.created_by] : null }} />
                     <button type="button" aria-label="عرض الفاتورة" onClick={() => setOpen(i)} style={{ width: 32, height: 32, borderRadius: 16, border: "none", background: C.white, boxShadow: SHB, display: "flex", alignItems: "center", justifyContent: "center" }}><Icon name="eye" color={C.accent} size={16} /></button>

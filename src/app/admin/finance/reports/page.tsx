@@ -26,6 +26,8 @@ export default function Page() {
 
   const giftInvs = invs.filter((i) => i.method === "gift");
   const withdrawalInvs = invs.filter((i) => i.method === "withdrawal");
+  const returnInvs = invs.filter((i) => i.total < 0);
+  const returnTotal = returnInvs.reduce((s, i) => s + Math.abs(i.total), 0);
   const summarizeFree = (list: typeof invs) => {
     let units = 0, cost = 0, retail = 0;
     for (const inv of list) {
@@ -39,7 +41,7 @@ export default function Page() {
   };
   const giftSum = summarizeFree(giftInvs);
   const withdrawalSum = summarizeFree(withdrawalInvs);
-  const saleInvs = invs.filter((i) => i.method !== "gift" && i.method !== "withdrawal");
+  const saleInvs = invs.filter((i) => i.method !== "gift" && i.method !== "withdrawal" && i.total >= 0);
 
   const revenue = invs.reduce((s, i) => s + i.total, 0);
   const pays = data?.payments ?? [];
@@ -66,10 +68,10 @@ export default function Page() {
   const perDay = new Map<string, number>();
   invs.forEach((i) => perDay.set(dayOf(i.created_at), (perDay.get(dayOf(i.created_at)) ?? 0) + i.total));
   const activeDays = [...perDay.values()].filter((v) => v > 0).length;
-  const bars = days.map((d) => ({ label: String(Number(d.slice(8))), value: perDay.get(d) ?? 0, title: arDate(new Date(`${d}T12:00:00`)) }));
+  const bars = days.map((d) => ({ label: String(Number(d.slice(8))), value: Math.max(0, perDay.get(d) ?? 0), title: arDate(new Date(`${d}T12:00:00`)) }));
 
   const exportCsv = () => downloadCsv(`finance-${month}.csv`, ["البند", "القيمة"], [
-    ["الإيرادات (صافي الفواتير)", revenue], ["المقبوض فعلياً", received], ["ذمم من فواتير الشهر", invs.reduce((s, i) => s + Math.max(0, i.total - i.amount_paid), 0)], ["المصاريف", expenses], ["صافي الربح", profit],
+    ["الإيرادات (صافي الفواتير بعد المرتجعات)", revenue], ["مرتجعات الأدوية والمنتجات", -returnTotal], ["المقبوض فعلياً", received], ["ذمم من فواتير الشهر", invs.reduce((s, i) => s + Math.max(0, i.total - i.amount_paid), 0)], ["المصاريف", expenses], ["صافي الربح", profit],
     ["هدايا العملاء — عدد العمليات", giftSum.count], ["هدايا العملاء — عدد القطع", giftSum.units], ["هدايا العملاء — بسعر الكلفة", giftSum.cost], ["هدايا العملاء — بسعر البيع", giftSum.retail],
     ["سحوبات المركز — عدد العمليات", withdrawalSum.count], ["سحوبات المركز — عدد القطع", withdrawalSum.units], ["سحوبات المركز — بسعر الكلفة", withdrawalSum.cost], ["سحوبات المركز — بسعر البيع", withdrawalSum.retail],
     ...byService.map(([k, v]) => [`خدمة: ${k}`, v]), ...byMeth.map(([k, v]) => [`طريقة: ${k}`, v]), ...byCat.map(([k, v]) => [`مصروف: ${k}`, v]),
@@ -86,7 +88,7 @@ export default function Page() {
       <FxCard compact />
       {loading ? <Loading /> : error ? <ErrorNote>تعذّر تحميل التقرير: {error}</ErrorNote> : (<>
         <div className={css.stats}>
-          <StatCard dark label={`إيرادات ${monthLabel(month)}`} value={<Big n={revenue} />} sub={`${saleInvs.length} فاتورة · ${sessions} جلسة · ${activeDays} يوم عمل`} icon="wallet" />
+          <StatCard dark label={`إيرادات ${monthLabel(month)}`} value={<Big n={revenue} />} sub={`${saleInvs.length} فاتورة · ${sessions} جلسة${returnInvs.length ? ` · مرتجعات −${money(returnTotal)}` : ` · ${activeDays} يوم عمل`}`} icon="wallet" />
           <StatCard label="المصاريف" value={<Big n={expenses} />} sub={byCat.length ? byCat.slice(0, 3).map(([k]) => k).join("، ") : "لا مصاريف مسجّلة"} icon="receipt" />
           <StatCard label="صافي الربح" value={<span style={{ color: profit < 0 ? C.danger : C.ink }}><Big n={profit} /></span>} sub={revenue > 0 ? `هامش ${Math.round((profit / revenue) * 100)}%` : "—"} icon="trend" />
           <StatCard label="متوسط اليوم" value={<Big n={activeDays ? Math.round(revenue / activeDays) : 0} />} sub={`المقبوض فعلياً ${money(received)}`} icon="chart" />

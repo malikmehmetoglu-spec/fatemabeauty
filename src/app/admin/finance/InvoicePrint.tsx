@@ -17,7 +17,7 @@ export type PrintExtras = { staff?: string | null; received?: number | null; cha
 
 const when = (iso: string) => `${arDate(new Date(`${dayKey(new Date(iso))}T12:00:00`), { year: true })} · ${clock(iso)}`;
 const methodsOf = (inv: InvoiceRow) => {
-  const ms = [...new Set((inv.invoice_payments ?? []).filter((p) => p.amount > 0 || p.method === "package" || p.method === "gift" || p.method === "withdrawal").map((p) => PAY_LABEL[p.method]))];
+  const ms = [...new Set((inv.invoice_payments ?? []).filter((p) => p.amount !== 0 || p.method === "package" || p.method === "gift" || p.method === "withdrawal").map((p) => PAY_LABEL[p.method]))];
   return ms.length ? ms.join(" + ") : inv.paid ? PAY_LABEL[inv.method] : "آجل";
 };
 const discLabel = (inv: InvoiceRow) => (inv.offer_code ? `خصم (كود ${inv.offer_code})` : "الخصم");
@@ -38,21 +38,21 @@ const THANKS = ["Thank You", "لأنك خليتينا جزء من يومك وأ�
 
 /** Show partner store promo on center service/package invoices, never on medicine/product-only or voided invoices. */
 const hasServicePromo = (inv: InvoiceRow) =>
-  !inv.void && (!!inv.appointment_id || (inv.invoice_items ?? []).some((x) => x.kind === "service" || x.kind === "package"));
+  !inv.void && inv.total >= 0 && (!!inv.appointment_id || (inv.invoice_items ?? []).some((x) => x.kind === "service" || x.kind === "package"));
 
 export function waText(inv: InvoiceRow, extras: PrintExtras = {}) {
   const left = inv.void ? 0 : outstanding(inv);
   const lines = [
     "Fatema Beauty — مركز فاطمة بيوتي",
-    `فاتورة رقم ${inv.no}${inv.void ? " (ملغاة)" : ""}`,
+    `${inv.total < 0 ? "إيصال مرتجع رقم" : "فاتورة رقم"} ${inv.no}${inv.void ? " (ملغاة)" : ""}`,
     `التاريخ: ${when(inv.created_at)}`,
     `المراجِعة: ${customerName(inv)}`,
     "",
-    ...(inv.invoice_items ?? []).map((x) => `- ${x.label}${x.qty > 1 ? ` × ${x.qty}` : ""}: ${money(x.qty * x.unit_price)}`),
+    ...(inv.invoice_items ?? []).map((x) => `- ${x.label}${Math.abs(x.qty) > 1 ? ` × ${Math.abs(x.qty)}` : ""}: ${money(x.qty * x.unit_price)}`),
     "",
     ...(inv.discount > 0 ? [`${discLabel(inv)}: ${money(inv.discount)}`] : []),
-    `الإجمالي: ${money(inv.total)}`,
-    `المدفوع: ${money(paidOf(inv))} (${methodsOf(inv)})`,
+    `${inv.total < 0 ? "المبلغ المُعاد" : "الإجمالي"}: ${money(Math.abs(inv.total))}`,
+    `${inv.total < 0 ? "أُعيد" : "المدفوع"}: ${money(Math.abs(paidOf(inv)))} (${methodsOf(inv)})`,
     ...(left > 0 ? [`المتبقي: ${money(left)}${inv.due_on ? ` · يستحق ${inv.due_on}` : ""}`] : []),
     ...(hasServicePromo(inv)
       ? [
@@ -75,6 +75,7 @@ export function waHref(inv: InvoiceRow, phone?: string | null, extras?: PrintExt
 /** The printed receipt itself (thermal-width, black on white). */
 export function ReceiptSheet({ inv, extras = {} }: { inv: InvoiceRow; extras?: PrintExtras }) {
   const left = inv.void ? 0 : outstanding(inv);
+  const isReturn = inv.total < 0;
   const row = (l: ReactNode, v: ReactNode, bold?: boolean) => (
     <div style={{ display: "flex", justifyContent: "space-between", gap: 10, padding: "3px 0", fontWeight: bold ? 700 : 400 }}><span>{l}</span><span className={css.num}>{v}</span></div>
   );
@@ -85,17 +86,18 @@ export function ReceiptSheet({ inv, extras = {} }: { inv: InvoiceRow; extras?: P
         <img src={LOGO} alt="Fatema Beauty" style={{ height: 54, margin: "0 auto 4px", display: "block" }} />
       </div>
       <div className={css.dash} />
-      {row("رقم الفاتورة", <span dir="ltr">{inv.no}</span>, true)}
+      {row(isReturn ? "رقم المرتجع" : "رقم الفاتورة", <span dir="ltr">{inv.no}</span>, true)}
       {row("التاريخ", when(inv.created_at))}
       {row("المراجِعة", `${customerName(inv)}${inv.patients?.file_no ? ` · ملف ${inv.patients.file_no}` : ""}`)}
+      {isReturn && <div style={{ textAlign: "center", fontWeight: 700, margin: "4px 0" }}>— إيصال إرجاع (مرتجع) —</div>}
       {inv.void && <div style={{ textAlign: "center", fontWeight: 700, margin: "4px 0" }}>— فاتورة ملغاة —</div>}
       <div className={css.dash} />
-      {(inv.invoice_items ?? []).map((x) => row(<>{x.label}{x.qty > 1 ? <span dir="ltr"> × {x.qty}</span> : null}</>, money(x.qty * x.unit_price, false)))}
+      {(inv.invoice_items ?? []).map((x) => row(<>{x.label}{Math.abs(x.qty) > 1 ? <span dir="ltr"> × {Math.abs(x.qty)}</span> : null}</>, money(Math.abs(x.qty) * x.unit_price, false)))}
       <div className={css.dash} />
-      {row("المجموع", money(inv.subtotal, false))}
+      {row("المجموع", money(Math.abs(inv.subtotal), false))}
       {inv.discount > 0 && row(discLabel(inv), `− ${money(inv.discount, false)}`)}
-      {row("الإجمالي", money(inv.total), true)}
-      {row("المدفوع", money(paidOf(inv)))}
+      {row(isReturn ? "المبلغ المُعاد" : "الإجمالي", money(Math.abs(inv.total)), true)}
+      {row(isReturn ? "أُعيد للزبونة" : "المدفوع", money(Math.abs(paidOf(inv))))}
       {row("طريقة الدفع", methodsOf(inv))}
       {extras.received != null && row("المستلم", money(extras.received))}
       {extras.change != null && extras.change > 0 && row("الباقي للمراجِعة", money(extras.change))}

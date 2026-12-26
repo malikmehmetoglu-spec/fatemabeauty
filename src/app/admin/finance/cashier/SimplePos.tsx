@@ -11,11 +11,12 @@ import { useQuery } from "@/lib/db/query";
 import { createInvoice, financeError, getInvoice, listSellables, type CartLine, type InvoiceRow } from "@/lib/db/finance";
 import { arDate, clock, money } from "@/lib/format";
 import { useSession } from "@/lib/supabase/session";
-import { C, ICON_FILL, SELECTED, SH } from "@/lib/tokens";
+import { C, ICON_FILL, SELECTED, SH, SHB } from "@/lib/tokens";
 import { Amount, LATIN, OFF, PANEL } from "../parts";
 import { useInvoicePrint } from "../InvoicePrint";
 import { useLocations } from "../../inventory/dialogs";
 import { qtyAt } from "@/lib/db/products";
+import { ReturnDialog } from "./ReturnDialog";
 import css from "../finance.module.css";
 
 const GRAD = "linear-gradient(145deg, rgba(255,255,255,0.20) 0%, rgba(255,255,255,0) 45%, rgba(0,0,0,0.20) 100%)";
@@ -44,6 +45,7 @@ export default function SimplePos() {
   const [err, setErr] = useState<string | null>(null);
   const [done, setDone] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [retOpen, setRetOpen] = useState(false);
   const products = sellables.data?.products ?? [];
   const stockOf = (key?: string) => {
     const p = products.find((x) => x.key === key);
@@ -104,7 +106,20 @@ export default function SimplePos() {
   };
 
   return (
-    <AdminShell active="المالية" title="نقطة البيع" subtitle={`${arDate(new Date())} · ${clock()}`}>
+    <AdminShell
+      active="المالية"
+      title="نقطة البيع"
+      subtitle={`${arDate(new Date())} · ${clock()}`}
+      actions={
+        <button
+          type="button"
+          onClick={() => setRetOpen(true)}
+          style={{ height: 46, borderRadius: 23, border: "1px solid #F4CEDE", background: "#FFF6FA", boxShadow: SHB, color: C.danger, fontSize: 13.5, fontWeight: 700, display: "inline-flex", alignItems: "center", gap: 7, padding: "0 16px", whiteSpace: "nowrap" }}
+        >
+          <Icon name="refresh" color={C.danger} size={17} stroke={1.9} />إرجاع أدوية
+        </button>
+      }
+    >
       {sellables.loading && !sellables.data ? <Loading /> : (
         <div className={css.pos}>
           {/* ---------- products ---------- */}
@@ -235,6 +250,16 @@ export default function SimplePos() {
           </div>
         </div>
       )}
+      <ReturnDialog
+        open={retOpen}
+        onClose={() => setRetOpen(false)}
+        products={products}
+        staffName={staff?.name}
+        onDone={(row) => {
+          receipt.print(row, { staff: staff?.name });
+          setDone(row.no ? `${row.no} (مرتجع)` : "مرتجع");
+        }}
+      />
       {receipt.node}
     </AdminShell>
   );

@@ -249,6 +249,27 @@ export async function voidInvoice(id: string, reason: string) {
   ["invoices", "finance", "products", "patients", "queue", "appointments", "commissions"].forEach(invalidate);
 }
 
+/** Atomic product return: restores stock (+qty, reason 'return') and issues a negative credit-note invoice & refund payment. */
+export async function returnProducts(a: {
+  lines: { ref: string; qty: number }[];
+  method: "cash" | "card";
+  patientId?: string | null;
+  walkInName?: string | null;
+  note?: string;
+  location?: string | null;
+}) {
+  // @ts-expect-error RPC added via SQL migration 0218
+  const inv = must(await supabase.rpc("return_products", {
+    p_items: a.lines.map((l) => ({ ref: l.ref, qty: l.qty, ...(a.location ? { location: a.location } : {}) })),
+    p_method: a.method,
+    p_patient: a.patientId ?? null,
+    p_walk_in_name: a.walkInName ?? null,
+    p_note: a.note || null,
+  })) as unknown as Invoice | null;
+  ["invoices", "finance", "products", "patients"].forEach(invalidate);
+  return inv;
+}
+
 /* ---------- invoices ---------- */
 
 const INV_SELECT = "*, patients(name, file_no, phone), invoice_items(*), invoice_payments(*), appointments(starts_at, services(name), staff(name))";
