@@ -11,8 +11,8 @@ import { OPEN_VISIT, bookingError, busyRanges, overlapHint, personName, type App
 import { atDamascus, clock, dayKey } from "@/lib/format";
 import { supabase } from "@/lib/supabase/client";
 
-const TIMES = Array.from({ length: (17 - 10) * 4 + 1 }, (_, i) => {
-  const m = 10 * 60 + i * 15;
+const TIMES = Array.from({ length: (17 - 9) * 4 + 1 }, (_, i) => {
+  const m = 9 * 60 + i * 15;
   return `${String(Math.floor(m / 60)).padStart(2, "0")}:${String(m % 60).padStart(2, "0")}`;
 });
 

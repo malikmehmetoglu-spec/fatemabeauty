@@ -1,4 +1,4 @@
-﻿"use client";
+"use client";
 
 /** Appointments, queue and waitlist (live, Supabase). Booking always goes through rpc book_appointment (double-booking check). */
 import { normPhone } from "@/lib/phone";
@@ -87,7 +87,7 @@ export const provides = (p: Providers | null | undefined, staffId: string | null
 
 /* ---------- opening hours ---------- */
 
-export const DEFAULT_HOURS: Hours = { days: [0, 1, 2, 3, 4, 6], from: "10:00", to: "18:00", slot: 15 };
+export const DEFAULT_HOURS: Hours = { days: [0, 1, 2, 3, 4, 6], from: "09:00", to: "20:00", slot: 60 };
 
 export async function getHours(): Promise<Hours> {
   const row = must(await supabase.from("settings").select("value").eq("key", "hours").maybeSingle());
