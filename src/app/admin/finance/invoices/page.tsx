@@ -16,8 +16,8 @@ import { InvoiceDialog } from "./InvoiceDialog";
 import { InvoiceActions, useInvoicePrint } from "../InvoicePrint";
 import css from "../finance.module.css";
 
-type F = "all" | "cash" | "card" | "package" | "open" | "void";
-const METHOD_TAG: Record<string, TagKind> = { cash: "pink", card: "gray", package: "lilac", points: "plum" };
+type F = "all" | "cash" | "card" | "package" | "gift" | "withdrawal" | "open" | "void";
+const METHOD_TAG: Record<string, TagKind> = { cash: "pink", card: "gray", package: "lilac", points: "plum", gift: "green", withdrawal: "amber" };
 
 export default function Page() {
   const [day, setDay] = useState(dayKey());
@@ -55,7 +55,7 @@ export default function Page() {
 
         <div className={css.toolbar}>
           <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
-            {([["all", "الكل"], ["cash", "نقدي"], ["card", "بطاقة"], ["package", "باقة"], ["open", "غير مكتملة"], ["void", "ملغاة"]] as [F, string][]).map(([k, t]) => (
+            {([["all", "الكل"], ["cash", "نقدي"], ["card", "بطاقة"], ["package", "باقة"], ["gift", "هدية"], ["withdrawal", "سحب"], ["open", "غير مكتملة"], ["void", "ملغاة"]] as [F, string][]).map(([k, t]) => (
               <Pill key={k} on={f === k} onClick={() => setF(k)}>{t} ({count(k)})</Pill>
             ))}
           </div>
@@ -81,6 +81,7 @@ export default function Page() {
             </div>
             {list.map((i) => {
               const name = customerName(i);
+              const isFree = i.method === "gift" || i.method === "withdrawal";
               return (
                 <div key={i.id} className={css.tr} style={{ opacity: i.void ? 0.55 : 1 }}>
                   <div style={{ flex: 1.3, minWidth: 0 }}><span dir="ltr" style={{ ...LATIN, fontSize: 13, fontWeight: 500 }}>{i.no}</span></div>
@@ -92,7 +93,11 @@ export default function Page() {
                   <div style={{ flex: 1.7, minWidth: 0, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}><span className={css.cellLabel}>البنود</span>{invoiceTitle(i)}</div>
                   <div style={{ flex: 1.1, minWidth: 0, color: C.sub, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}><span className={css.cellLabel}>الأخصائية</span>{i.appointments?.staff?.name ?? "—"}</div>
                   <div style={{ flex: 0.9, minWidth: 0 }}><Tag kind={METHOD_TAG[i.method]}>{new Set((i.invoice_payments ?? []).map((p) => p.method)).size > 1 ? "مقسّم" : PAY_LABEL[i.method]}</Tag></div>
-                  <div style={{ flex: 1.1, minWidth: 0, lineHeight: 1.35 }}><Amount n={i.total} />{i.offer_code && <div dir="ltr" title="كود الخصم" style={{ ...LATIN, fontSize: 11, fontWeight: 600, color: C.okDeep, textAlign: "right" }}>{i.offer_code}</div>}</div>
+                  <div style={{ flex: 1.1, minWidth: 0, lineHeight: 1.35 }}>
+                    <Amount n={i.total} />
+                    {isFree && i.subtotal > 0 && <div style={{ fontSize: 11, color: C.sub2 }}>قيمة {money(i.subtotal, false)}</div>}
+                    {i.offer_code && <div dir="ltr" title="كود الخصم" style={{ ...LATIN, fontSize: 11, fontWeight: 600, color: C.okDeep, textAlign: "right" }}>{i.offer_code}</div>}
+                  </div>
                   <div style={{ flex: 1, minWidth: 0 }}><Status i={i} /></div>
                   <div className={css.tight} style={{ flex: 1.1, minWidth: 0, display: "flex", gap: 6, justifyContent: "flex-end" }}>
                     <InvoiceActions compact inv={i} onPrint={receipt.print} extras={{ staff: i.created_by ? names.data?.[i.created_by] : null }} />

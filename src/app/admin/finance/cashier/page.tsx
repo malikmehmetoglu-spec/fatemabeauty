@@ -36,11 +36,12 @@ type Who =
   | { type: "appt"; appt: CashierAppt }
   | { type: "patient"; id: string; name: string; file_no: number; phone: string | null }
   | { type: "walkin"; name: string };
-type Mode = "cash" | "card" | "split" | "package" | "deferred";
+type Mode = "cash" | "card" | "split" | "package" | "deferred" | "gift" | "withdrawal";
 
 const MODES: { k: Mode; label: string }[] = [
   { k: "cash", label: "نقدي" }, { k: "card", label: "بطاقة" }, { k: "split", label: "نقدي + بطاقة" },
   { k: "package", label: "رصيد باقة" }, { k: "deferred", label: "آجل / قسط" },
+  { k: "gift", label: "هدية" }, { k: "withdrawal", label: "سحب" },
 ];
 const PCTS = [0, 5, 10, 15, 20];
 const STATUS_AR: Record<string, string> = { done: "انتهت", in_session: "في الجلسة", checked_in: "حضرت", confirmed: "موعد اليوم", pending: "موعد اليوم" };
@@ -132,14 +133,16 @@ function Cashier() {
   const sub = priced.reduce((s, l) => s + l.qty * l.unit_price, 0);
   // discount: a % button or a fixed amount; the server allows up to round(subtotal × policy %) without approval
   // an applied code replaces the manual discount (pre-approved by whoever created the offer)
-  const dAmt = offer ? offerDiscount(offer, priced) : discMode === "pct" ? Math.round((sub * pct) / 100) : Math.min(sub, Math.max(0, Math.round(Number(discAmt) || 0)));
+  const isFree = mode === "gift" || mode === "withdrawal";
+  const dAmt = isFree ? 0 : offer ? offerDiscount(offer, priced) : discMode === "pct" ? Math.round((sub * pct) / 100) : Math.min(sub, Math.max(0, Math.round(Number(discAmt) || 0)));
   const dPct = sub ? Math.round((dAmt / sub) * 1000) / 10 : 0;
-  const total = sub - dAmt;
+  const total = isFree ? 0 : sub - dAmt;
   const maxPct = policies.data?.maxDiscount ?? 0;
-  const needApproval = !offer && dAmt > Math.round((sub * maxPct) / 100);
+  const needApproval = !isFree && !offer && dAmt > Math.round((sub * maxPct) / 100);
   const blockedByApproval = needApproval && !isAdmin;
 
   const payments = useMemo((): { method: PayMethod; amount: number }[] => {
+    if (mode === "gift" || mode === "withdrawal") return [{ method: mode, amount: 0 }];
     if (mode === "cash" || mode === "card") return [{ method: mode, amount: total }];
     if (mode === "split") { const c = Math.min(total, Number(splitCash) || 0); return [{ method: "cash", amount: c }, { method: "card", amount: total - c }]; }
     if (mode === "package") return [{ method: "package", amount: 0 }, { method: "cash", amount: total }];
@@ -151,12 +154,13 @@ function Cashier() {
   if (!who) problems.push("اختاري موعداً أو مراجعة");
   if (!lines.length) problems.push("أضيفي بنداً");
   if (lines.some((l) => l.kind === "product" && l.qty > stockOf(l.ref))) problems.push(L.multi ? "كمية منتج لا تكفي في موقع الصرف المختار" : "كمية منتج لا تكفي في المخزون");
+  if (isFree && (who?.type === "appt" || lines.some((l) => l.kind !== "product"))) problems.push("خيار «هدية» أو «سحب» مخصّص للمنتجات والأدوية فقط");
   if (mode === "package" && (!pkg || coveredIdx < 0)) problems.push(pkg ? "الباقة لا تشمل أي خدمة في الفاتورة" : "اختاري باقة");
   if (mode === "deferred" && !patientId) problems.push("الدفع الآجل يحتاج ملف مراجعة");
   if (lines.some((l) => l.kind === "package") && !patientId) problems.push("بيع باقة يحتاج ملف مراجعة");
   if (blockedByApproval) problems.push("الخصم يحتاج موافقة الإدارة");
-  if (offer && dAmt <= 0) problems.push("كود الخصم لا ينطبق على بنود الفاتورة");
-  if (!offer && discMode === "amt" && Number(discAmt) > sub) problems.push("الخصم أكبر من المجموع");
+  if (!isFree && offer && dAmt <= 0) problems.push("كود الخصم لا ينطبق على بنود الفاتورة");
+  if (!isFree && !offer && discMode === "amt" && Number(discAmt) > sub) problems.push("الخصم أكبر من المجموع");
   if (mode === "split" && (Number(splitCash) || 0) > total) problems.push("المبلغ النقدي أكبر من المطلوب");
   if (mode === "deferred" && (Number(paidNow) || 0) > total) problems.push("المدفوع أكبر من المطلوب");
 
@@ -166,7 +170,7 @@ function Cashier() {
     try {
       const inv = await createInvoice({
         patientId, appointmentId: who.type === "appt" ? who.appt.id : null, walkInName: who.type === "walkin" ? who.name : null,
-        lines: priced, discount: dAmt, offerCode: offer?.code ?? null, payments, patientPackageId: mode === "package" ? pkgId : null, note, dueOn: mode === "deferred" && dueOn ? dueOn : null,
+        lines: priced, discount: isFree ? 0 : dAmt, offerCode: isFree ? null : (offer?.code ?? null), payments, patientPackageId: mode === "package" ? pkgId : null, note, dueOn: mode === "deferred" && dueOn ? dueOn : null,
         location: L.multi && saleLoc ? saleLoc : null,
       });
       // the invoice exists now: never let a failed re-read look like a failed issue (it could be issued twice)
@@ -208,7 +212,7 @@ function Cashier() {
           )}
           <div style={{ height: 1, background: C.line }} />
           </>}
-          {posOnly ? <WalkInPicker onPick={(name) => reset({ type: "walkin", name })} /> : <PatientPicker onPick={(p) => reset(p.type === "patient" ? p : p)} />}
+          {posOnly ? <WalkInPicker onPick={(name) => reset({ type: "walkin", name })} /> : <PatientPicker onPick={(p) => reset(p)} onWithdraw={() => { reset({ type: "walkin", name: "استخدام المركز" }); setMode("withdrawal"); }} />}
           <div style={{ marginTop: "auto", borderTop: `1px solid ${C.line}`, paddingTop: 12, display: "flex", justifyContent: "space-between", alignItems: "center", fontSize: 12.5, color: C.sub2 }}>
             <span>صدرت اليوم {todayList.length} فاتورة</span>
             {!posOnly && <Link href={R.W_Invoices} style={{ color: C.accentMid, fontWeight: 700, display: "flex", alignItems: "center", gap: 4 }}>كل الفواتير <Icon name="chev" color={C.accentMid} size={15} /></Link>}
@@ -280,7 +284,7 @@ function Cashier() {
               setLines(j >= 0 ? lines.map((x, k) => (k === j ? { ...x, qty: x.qty + 1 } : x)) : [...lines, l]);
             }} />
 
-            {!posOnly && <div>
+            {!posOnly && !isFree && <div>
               <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
                 <div style={{ fontSize: 15, fontWeight: 700 }}>الخصم</div>
                 <span style={{ fontSize: 12, color: C.sub2 }}>{offer ? "مطبَّق بكود خصم" : `بدون موافقة حتى ${maxPct}%`}</span>
@@ -307,11 +311,12 @@ function Cashier() {
             <div style={{ height: 1, background: C.line }} />
 
             <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
-              <div style={{ fontSize: 15, fontWeight: 700 }}>طريقة الدفع</div>
+              <div style={{ fontSize: 15, fontWeight: 700 }}>طريقة الدفع / الصرف</div>
               <div className={css.modes}>
-                {MODES.filter((m) => !posOnly || m.k === "cash" || m.k === "card" || m.k === "split").map((m) => {
+                {MODES.filter((m) => !posOnly || m.k === "cash" || m.k === "card" || m.k === "split" || m.k === "gift" || m.k === "withdrawal").map((m) => {
                   const on = mode === m.k;
-                  const dis = m.k === "package" ? !usable.length : m.k === "deferred" ? !patientId : false;
+                  const nonProd = who?.type === "appt" || lines.some((l) => l.kind !== "product");
+                  const dis = m.k === "package" ? !usable.length : m.k === "deferred" ? !patientId : (m.k === "gift" || m.k === "withdrawal") ? nonProd : false;
                   return (
                     <button key={m.k} type="button" disabled={dis} onClick={() => setMode(m.k)} style={{ height: 46, borderRadius: 23, padding: "0 14px", display: "flex", alignItems: "center", gap: 10, color: C.ink, opacity: dis ? 0.45 : 1, ...(on ? SELECTED : OFF) }}>
                       <span style={{ width: 14, height: 14, borderRadius: 7, flexShrink: 0, ...(on ? { background: C.accent, border: "3px solid #F1E3F6", boxShadow: "0 0 0 1.5px #7B4687" } : { border: "1.5px solid #D1C0D5", background: C.white }) }} />
@@ -320,6 +325,12 @@ function Cashier() {
                   );
                 })}
               </div>
+              {isFree && (
+                <div style={{ display: "flex", alignItems: "center", gap: 8, borderRadius: 14, padding: "9px 12px", background: C.tint, color: "#74457F", fontSize: 12.5, fontWeight: 600 }}>
+                  <Icon name="info" color={C.accentMid} size={17} />
+                  <span>{mode === "gift" ? "هدية لعميلة: تُخصم المنتجات من المخزون بإجمالي 0 ل.س وتظهر في قسم الهدايا بالتقارير المالية دون التأثير على الإيرادات أو الصندوق." : "سحب للاستخدام في المركز: تُخصم المنتجات من المخزون بإجمالي 0 ل.س وتظهر في قسم السحوبات بالتقارير المالية دون التأثير على الإيرادات أو الصندوق."}</span>
+                </div>
+              )}
               {mode === "split" && <NumberInput label="المبلغ النقدي (الباقي بالبطاقة)" value={splitCash} onChange={setSplitCash} suffix="ل.س" hint={`بالبطاقة: ${money(Math.max(0, total - (Number(splitCash) || 0)))}`} />}
               {mode === "package" && (
                 <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
@@ -339,7 +350,7 @@ function Cashier() {
                   <TextInput label="تاريخ الاستحقاق" type="date" dir="ltr" value={dueOn} onChange={setDueOn} style={{ flex: 1 }} />
                 </div>
               )}
-              {mode !== "split" && mode !== "package" && mode !== "deferred" && <div style={{ fontSize: 12, color: C.sub2 }}>اختاري طريقة واحدة أو قسّمي المبلغ بين النقدي والبطاقة.</div>}
+              {!isFree && mode !== "split" && mode !== "package" && mode !== "deferred" && <div style={{ fontSize: 12, color: C.sub2 }}>اختاري طريقة واحدة أو قسّمي المبلغ بين النقدي والبطاقة.</div>}
             </div>
 
             <label style={{ marginTop: "auto", display: "flex", flexDirection: "column", gap: 6, fontSize: 12, color: C.sub2 }}>
@@ -462,7 +473,7 @@ function WalkInPicker({ onPick }: { onPick: (name: string) => void }) {
   );
 }
 
-function PatientPicker({ onPick }: { onPick: (w: Who) => void }) {
+function PatientPicker({ onPick, onWithdraw }: { onPick: (w: Who) => void; onWithdraw: () => void }) {
   const [q, setQ] = useState("");
   const [debounced, setDebounced] = useState("");
   useEffect(() => { const t = setTimeout(() => setDebounced(q), 250); return () => clearTimeout(t); }, [q]);
@@ -474,6 +485,9 @@ function PatientPicker({ onPick }: { onPick: (w: Who) => void }) {
         <Icon name="search" color={C.muted} size={16} />
         <input aria-label="بحث عن ملف للدفع" value={q} onChange={(e) => setQ(e.target.value)} placeholder="اسم، رقم ملف أو هاتف" style={{ border: "none", outline: "none", background: "transparent", flex: 1, fontSize: 13, color: C.ink, minWidth: 0 }} />
       </label>
+      <button type="button" onClick={onWithdraw} style={{ height: 36, borderRadius: 18, border: "1px solid #EADCF0", background: "#FDF8EE", color: "#8A5A12", fontSize: 12.5, fontWeight: 700, display: "flex", alignItems: "center", justifyContent: "center", gap: 6 }}>
+        <Icon name="bottle" color="#8A5A12" size={15} />سحب مستحضرات للمركز
+      </button>
       {debounced.trim() && (res.loading ? <Loading style={{ padding: 8 }} /> : (
         <div style={{ display: "flex", flexDirection: "column", gap: 4 }}>
           {(res.data ?? []).map((p) => (

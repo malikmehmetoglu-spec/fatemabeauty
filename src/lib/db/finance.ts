@@ -1,4 +1,4 @@
-﻿"use client";
+"use client";
 
 /**
  * Finance & reports — invoices, payments, cash shifts, expenses, receivables and computed analytics.
@@ -23,7 +23,7 @@ export type CashShift = Tables<"cash_shifts">;
 export type Expense = Tables<"expenses">;
 export type PayMethod = Invoice["method"];
 
-export const PAY_LABEL: Record<PayMethod, string> = { cash: "نقدي", card: "بطاقة", package: "رصيد باقة", points: "نقاط الولاء" };
+export const PAY_LABEL: Record<PayMethod, string> = { cash: "نقدي", card: "بطاقة", package: "رصيد باقة", points: "نقاط الولاء", gift: "هدية", withdrawal: "سحب" };
 
 export const EXPENSE_CATEGORIES = [
   "إيجار",
@@ -87,6 +87,8 @@ export function financeError(e: unknown) {
     ["offer code used up", "كود الخصم مكتمل الاستخدام."],
     ["offer code inactive", "كود الخصم متوقف."],
     ["offer code not applicable", "كود الخصم لا ينطبق على هذه الخدمات."],
+    ["gift or withdrawal cannot be combined with other payments", "لا يمكن دمج «هدية» أو «سحب» مع طريقة دفع أخرى."],
+    ["gift or withdrawal is for products only", "خيار «هدية» أو «سحب» مخصّص للمنتجات والأدوية فقط."],
     ["Failed to fetch", "تعذّر الاتصال بالخادم — تحققي من الإنترنت وأعيدي المحاولة."],
   ];
   for (const [k, v] of map) if (m.includes(k)) return v.endsWith(": ") ? v + m.split(": ").slice(1).join(": ") : v;
@@ -221,7 +223,7 @@ export async function createInvoice(a: InvoiceArgs) {
     p_appointment: (a.appointmentId ?? null) as string,
     // prices come from the DB; only a custom line (admin) carries its own price
     p_items: a.lines.map((l) => ({ kind: l.kind, ref: l.ref ?? null, qty: l.qty, label: l.label, ...(l.kind === "custom" ? { unit_price: l.unit_price } : {}), ...(l.kind === "product" && a.location ? { location: a.location } : {}) })),
-    p_payments: a.payments.filter((p) => p.amount > 0 || p.method === "package"),
+    p_payments: a.payments.filter((p) => p.amount > 0 || p.method === "package" || p.method === "gift" || p.method === "withdrawal"),
     p_patient_package: a.patientPackageId ?? undefined,
     p_note: a.note || undefined,
     p_due_on: a.dueOn ?? undefined,
@@ -271,7 +273,7 @@ export const outstanding = (inv: Parameters<typeof collected>[0]) => (inv.void ?
 
 /** Amount received per method (payment rows, or the invoice method when there are none). */
 export function byMethod(invs: InvoiceRow[]) {
-  const out: Record<PayMethod, number> = { cash: 0, card: 0, package: 0, points: 0 };
+  const out: Record<PayMethod, number> = { cash: 0, card: 0, package: 0, points: 0, gift: 0, withdrawal: 0 };
   for (const i of invs) {
     if (i.void) continue;
     if (i.invoice_payments?.length) (i.invoice_payments as Pay[]).forEach((p) => { out[p.method] += p.amount; });
@@ -419,12 +421,14 @@ export async function deleteDebt(id: string) {
  * (payment rows by paid_at, whatever the invoice date; voided invoices excluded) and expenses. Computed on the page.
  */
 export async function financeData(r: { from: string; to: string; fromDay: string; toDay: string }) {
-  const [invs, exps, pays, payroll] = await Promise.all([
+  const [invs, exps, pays, payroll, prods] = await Promise.all([
     listInvoices(r.from, r.to), listExpenses(r.fromDay, r.toDay),
     supabase.from("invoice_payments").select("amount, method, paid_at, invoices!inner(void)").eq("invoices.void", false).gte("paid_at", r.from).lt("paid_at", r.to),
     supabase.from("payroll_entries").select("id, period, paid_at, amount_syp, currency, amount_original, fx_rate, base_salary, commission, staff(name)").not("paid_at", "is", null).gte("paid_at", r.from).lt("paid_at", r.to),
+    supabase.from("products").select("key, cost"),
   ]);
-  return { invoices: invs.filter((i) => !i.void), expenses: [...exps, ...rows(payroll).map(payrollExpense)].sort((a, b) => b.spent_on.localeCompare(a.spent_on)), payments: rows(pays).map(({ amount, method, paid_at }) => ({ amount, method, paid_at })) };
+  const productCosts = Object.fromEntries(rows(prods).map((p) => [p.key, Number(p.cost ?? 0)])) as Record<string, number>;
+  return { invoices: invs.filter((i) => !i.void), expenses: [...exps, ...rows(payroll).map(payrollExpense)].sort((a, b) => b.spent_on.localeCompare(a.spent_on)), payments: rows(pays).map(({ amount, method, paid_at }) => ({ amount, method, paid_at })), productCosts };
 }
 
 /** Prefix of the synthetic expense rows made from paid payroll entries (read-only; edited from the payroll page). */
@@ -444,7 +448,7 @@ function payrollExpense(p: { id: string; period: string; paid_at: string | null;
 }
 export type ReceivedRow = { amount: number; method: PayMethod; paid_at: string };
 export function receivedByMethod(p: ReceivedRow[]) {
-  const out: Record<PayMethod, number> = { cash: 0, card: 0, package: 0, points: 0 };
+  const out: Record<PayMethod, number> = { cash: 0, card: 0, package: 0, points: 0, gift: 0, withdrawal: 0 };
   p.forEach((x) => { out[x.method] += x.amount; });
   return out;
 }

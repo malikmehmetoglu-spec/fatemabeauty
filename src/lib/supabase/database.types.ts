@@ -3957,7 +3957,7 @@ export type Database = {
         | "out_for_delivery"
         | "delivered"
         | "cancelled"
-      pay_method: "cash" | "card" | "package" | "points"
+      pay_method: "cash" | "card" | "package" | "points" | "gift" | "withdrawal"
       staff_role: "owner" | "admin" | "specialist" | "reception" | "accountant"
     }
     CompositeTypes: {
@@ -4103,7 +4103,7 @@ export const Constants = {
         "delivered",
         "cancelled",
       ],
-      pay_method: ["cash", "card", "package", "points"],
+      pay_method: ["cash", "card", "package", "points", "gift", "withdrawal"],
       staff_role: ["owner", "admin", "specialist", "reception", "accountant"],
     },
   },

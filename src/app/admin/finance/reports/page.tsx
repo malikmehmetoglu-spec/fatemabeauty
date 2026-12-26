@@ -22,6 +22,24 @@ export default function Page() {
   const { data, loading, error } = useQuery(["finance", "month", month], () => financeData(r));
   const invs = data?.invoices ?? [];
   const exps = data?.expenses ?? [];
+  const productCosts = data?.productCosts ?? {};
+
+  const giftInvs = invs.filter((i) => i.method === "gift");
+  const withdrawalInvs = invs.filter((i) => i.method === "withdrawal");
+  const summarizeFree = (list: typeof invs) => {
+    let units = 0, cost = 0, retail = 0;
+    for (const inv of list) {
+      for (const it of inv.invoice_items ?? []) {
+        units += it.qty;
+        retail += it.qty * it.unit_price;
+        cost += it.qty * (it.ref ? (productCosts[it.ref] ?? 0) : 0);
+      }
+    }
+    return { count: list.length, units, cost, retail };
+  };
+  const giftSum = summarizeFree(giftInvs);
+  const withdrawalSum = summarizeFree(withdrawalInvs);
+  const saleInvs = invs.filter((i) => i.method !== "gift" && i.method !== "withdrawal");
 
   const revenue = invs.reduce((s, i) => s + i.total, 0);
   const pays = data?.payments ?? [];
@@ -52,6 +70,8 @@ export default function Page() {
 
   const exportCsv = () => downloadCsv(`finance-${month}.csv`, ["البند", "القيمة"], [
     ["الإيرادات (صافي الفواتير)", revenue], ["المقبوض فعلياً", received], ["ذمم من فواتير الشهر", invs.reduce((s, i) => s + Math.max(0, i.total - i.amount_paid), 0)], ["المصاريف", expenses], ["صافي الربح", profit],
+    ["هدايا العملاء — عدد العمليات", giftSum.count], ["هدايا العملاء — عدد القطع", giftSum.units], ["هدايا العملاء — بسعر الكلفة", giftSum.cost], ["هدايا العملاء — بسعر البيع", giftSum.retail],
+    ["سحوبات المركز — عدد العمليات", withdrawalSum.count], ["سحوبات المركز — عدد القطع", withdrawalSum.units], ["سحوبات المركز — بسعر الكلفة", withdrawalSum.cost], ["سحوبات المركز — بسعر البيع", withdrawalSum.retail],
     ...byService.map(([k, v]) => [`خدمة: ${k}`, v]), ...byMeth.map(([k, v]) => [`طريقة: ${k}`, v]), ...byCat.map(([k, v]) => [`مصروف: ${k}`, v]),
     ...days.map((d) => [`يوم ${d}`, perDay.get(d) ?? 0]),
   ]);
@@ -66,7 +86,7 @@ export default function Page() {
       <FxCard compact />
       {loading ? <Loading /> : error ? <ErrorNote>تعذّر تحميل التقرير: {error}</ErrorNote> : (<>
         <div className={css.stats}>
-          <StatCard dark label={`إيرادات ${monthLabel(month)}`} value={<Big n={revenue} />} sub={`${invs.length} فاتورة · ${sessions} جلسة · ${activeDays} يوم عمل`} icon="wallet" />
+          <StatCard dark label={`إيرادات ${monthLabel(month)}`} value={<Big n={revenue} />} sub={`${saleInvs.length} فاتورة · ${sessions} جلسة · ${activeDays} يوم عمل`} icon="wallet" />
           <StatCard label="المصاريف" value={<Big n={expenses} />} sub={byCat.length ? byCat.slice(0, 3).map(([k]) => k).join("، ") : "لا مصاريف مسجّلة"} icon="receipt" />
           <StatCard label="صافي الربح" value={<span style={{ color: profit < 0 ? C.danger : C.ink }}><Big n={profit} /></span>} sub={revenue > 0 ? `هامش ${Math.round((profit / revenue) * 100)}%` : "—"} icon="trend" />
           <StatCard label="متوسط اليوم" value={<Big n={activeDays ? Math.round(revenue / activeDays) : 0} />} sub={`المقبوض فعلياً ${money(received)}`} icon="chart" />
@@ -90,6 +110,34 @@ export default function Page() {
             <PanelTitle>حسب الأخصائية</PanelTitle>
             <ShareList data={bySpec} empty="لا جلسات مرتبطة بأخصائية" />
           </div>
+        </div>
+
+        <div style={PANEL}>
+          <PanelTitle right="تُخصم من المخزون ولا تدخل في الإيرادات أو الصندوق أو المصاريف">الهدايا والسحوبات (من المخزون)</PanelTitle>
+          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(240px, 1fr))", gap: 14 }}>
+            <div style={{ borderRadius: 20, padding: "14px 16px", background: "#F5FBF7", border: "1px solid #D7EEDF" }}>
+              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 8 }}>
+                <span style={{ fontSize: 15, fontWeight: 700, color: C.okDeep }}>هدايا العملاء</span>
+                <span style={{ fontSize: 12, color: C.sub2 }}>{giftSum.count} عملية · {giftSum.units} قطعة</span>
+              </div>
+              <SnapRow label="القيمة بسعر الكلفة" n={giftSum.cost} strong />
+              <SnapRow label="القيمة بسعر البيع" n={giftSum.retail} />
+            </div>
+            <div style={{ borderRadius: 20, padding: "14px 16px", background: "#FDF8EE", border: "1px solid #F1DFC0" }}>
+              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 8 }}>
+                <span style={{ fontSize: 15, fontWeight: 700, color: "#8A5A12" }}>سحوبات المركز (استخدام داخلي)</span>
+                <span style={{ fontSize: 12, color: C.sub2 }}>{withdrawalSum.count} عملية · {withdrawalSum.units} قطعة</span>
+              </div>
+              <SnapRow label="القيمة بسعر الكلفة" n={withdrawalSum.cost} strong />
+              <SnapRow label="القيمة بسعر البيع" n={withdrawalSum.retail} />
+            </div>
+          </div>
+          {(giftSum.count > 0 || withdrawalSum.count > 0) && (
+            <div style={{ marginTop: 10 }}>
+              <SnapRow label="إجمالي الهدايا والسحوبات (بسعر الكلفة)" n={giftSum.cost + withdrawalSum.cost} strong />
+              <SnapRow label="إجمالي الهدايا والسحوبات (بسعر البيع)" n={giftSum.retail + withdrawalSum.retail} />
+            </div>
+          )}
         </div>
 
         <div style={PANEL}>

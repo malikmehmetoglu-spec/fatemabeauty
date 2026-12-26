@@ -15,6 +15,7 @@ export const UNITS = ["قطعة", "عبوة", "مل", "لتر", "غرام", "ع�
 export const MOVE_LABEL: Record<string, string> = {
   receive: "استلام", sale: "بيع في المركز", order: "طلب من الصيدلية", session: "استهلاك جلسة",
   adjust: "تعديل جرد", return: "مرتجع", waste: "تالف / منتهي", transfer: "نقل بين المواقع",
+  gift: "هدية لعميلة", withdrawal: "سحب للمركز",
 };
 
 /* ---------- stock locations (مستودع / محل / مركز) ---------- */

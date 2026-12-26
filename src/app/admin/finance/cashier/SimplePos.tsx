@@ -39,7 +39,8 @@ export default function SimplePos() {
   const receipt = useInvoicePrint();
   const [code, setCode] = useState("");
   const [lines, setLines] = useState<CartLine[]>([]);
-  const [card, setCard] = useState(false);
+  const [payMode, setPayMode] = useState<"cash" | "card" | "gift" | "withdrawal">("cash");
+  const [note, setNote] = useState("");
   const [err, setErr] = useState<string | null>(null);
   const [done, setDone] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -80,6 +81,8 @@ export default function SimplePos() {
 
   const total = lines.reduce((s, l) => s + l.qty * l.unit_price, 0);
   const count = lines.reduce((s, l) => s + l.qty, 0);
+  const isFree = payMode === "gift" || payMode === "withdrawal";
+  const due = isFree ? 0 : total;
   const missing = !lines.length ? "أضيفي منتجاً واحداً على الأقل بالباركود أو البحث" : "";
 
   const sell = async () => {
@@ -87,7 +90,8 @@ export default function SimplePos() {
     setBusy(true); setErr(null);
     try {
       const inv = await createInvoice({
-        lines, discount: 0, payments: [{ method: card ? "card" : "cash", amount: total }],
+        lines, discount: 0, payments: [{ method: payMode, amount: due }],
+        note: isFree && note.trim() ? note.trim() : undefined,
         location: L.multi && L.def ? L.def.id : null,
       });
       if (inv) {
@@ -95,7 +99,7 @@ export default function SimplePos() {
         receipt.print(row as InvoiceRow, { staff: staff?.name });
         setDone(inv.no ? String(inv.no) : "");
       }
-      setLines([]); setCard(false);
+      setLines([]); setPayMode("cash"); setNote("");
     } catch (e) { setErr(financeError(e)); } finally { setBusy(false); }
   };
 
@@ -175,26 +179,42 @@ export default function SimplePos() {
             <div style={{ borderRadius: 28, padding: "20px 22px", backgroundColor: C.accent, backgroundImage: GRAD, boxShadow: "0 16px 34px rgba(123,70,135,0.32), inset 0 1px 0 rgba(255,255,255,0.25)", color: C.white, position: "relative", overflow: "hidden" }}>
               <div style={{ position: "absolute", bottom: -80, right: -60, width: 240, height: 240, borderRadius: 120, background: "radial-gradient(circle, rgba(200,160,220,0.35) 0%, rgba(200,160,220,0) 70%)" }} />
               <div style={{ position: "relative", display: "flex", justifyContent: "space-between", fontSize: 13, color: C.onDark }}><span>عدد القطع</span><span style={LATIN}>{count}</span></div>
+              {isFree && total > 0 && (
+                <div style={{ position: "relative", display: "flex", justifyContent: "space-between", fontSize: 13, color: C.onDark, marginTop: 6 }}>
+                  <span>قيمة البيع</span><span style={LATIN}>{money(total, false)} ل.س</span>
+                </div>
+              )}
               <div style={{ position: "relative", height: 1, background: "rgba(255,255,255,0.18)", margin: "12px 0" }} />
-              <div style={{ position: "relative", fontSize: 13, color: C.onDark }}>المطلوب</div>
+              <div style={{ position: "relative", fontSize: 13, color: C.onDark }}>{payMode === "gift" ? "المطلوب (هدية)" : payMode === "withdrawal" ? "المطلوب (سحب للمركز)" : "المطلوب"}</div>
               <div style={{ position: "relative", display: "flex", alignItems: "baseline", gap: 6 }}>
-                <span style={{ ...LATIN, fontSize: 40, fontWeight: 700, lineHeight: 1.2 }}>{money(total, false)}</span><span style={{ fontSize: 15 }}>ل.س</span>
+                <span style={{ ...LATIN, fontSize: 40, fontWeight: 700, lineHeight: 1.2 }}>{money(due, false)}</span><span style={{ fontSize: 15 }}>ل.س</span>
               </div>
             </div>
 
             <div style={{ ...PANEL, padding: "16px 18px", display: "flex", flexDirection: "column", gap: 10 }}>
-              <Title n={2}>طريقة الدفع</Title>
-              <div style={{ display: "flex", gap: 10 }}>
-                {[false, true].map((c) => {
-                  const on = card === c;
+              <Title n={2}>طريقة الدفع / الصرف</Title>
+              <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10 }}>
+                {([["cash", "نقدي"], ["card", "بطاقة"], ["gift", "هدية"], ["withdrawal", "سحب"]] as const).map(([k, label]) => {
+                  const on = payMode === k;
                   return (
-                    <button key={String(c)} type="button" onClick={() => setCard(c)} style={{ flex: 1, height: 46, borderRadius: 23, padding: "0 14px", display: "flex", alignItems: "center", gap: 10, color: C.ink, ...(on ? SELECTED : OFF) }}>
+                    <button key={k} type="button" onClick={() => setPayMode(k)} style={{ height: 46, borderRadius: 23, padding: "0 14px", display: "flex", alignItems: "center", gap: 10, color: C.ink, ...(on ? SELECTED : OFF) }}>
                       <span style={{ width: 14, height: 14, borderRadius: 7, flexShrink: 0, ...(on ? { background: C.accent, border: "3px solid #F1E3F6", boxShadow: "0 0 0 1.5px #7B4687" } : { border: "1.5px solid #D1C0D5", background: C.white }) }} />
-                      <span style={{ flex: 1, textAlign: "right", fontSize: 14, fontWeight: 700 }}>{c ? "بطاقة" : "نقدي"}</span>
+                      <span style={{ flex: 1, textAlign: "right", fontSize: 14, fontWeight: 700 }}>{label}</span>
                     </button>
                   );
                 })}
               </div>
+              {isFree && (
+                <>
+                  <div style={{ display: "flex", alignItems: "center", gap: 8, borderRadius: 14, padding: "8px 12px", background: C.tint, color: "#74457F", fontSize: 12, fontWeight: 600 }}>
+                    <Icon name="info" color={C.accentMid} size={16} />
+                    <span>{payMode === "gift" ? "تُخصم من المخزون كهدية لعميلة ولا تدخل في الإيرادات أو الصندوق." : "تُخصم من المخزون كسحب للاستخدام في المركز ولا تدخل في الإيرادات أو الصندوق."}</span>
+                  </div>
+                  <input aria-label="ملاحظة (اختياري)" value={note} onChange={(e) => setNote(e.target.value)}
+                    placeholder={payMode === "gift" ? "ملاحظة (اختياري): اسم الزبونة أو سبب الهدية" : "ملاحظة (اختياري): الغرفة أو سبب السحب"}
+                    style={{ height: 40, borderRadius: 14, border: "1px solid #E7D9EB", background: "#FEFCFE", padding: "0 12px", fontSize: 13, color: C.ink, outline: "none" }} />
+                </>
+              )}
             </div>
 
             <div style={{ marginTop: "auto", display: "flex", flexDirection: "column", gap: 10 }}>
@@ -202,13 +222,14 @@ export default function SimplePos() {
               {done !== null && (
                 <div className={css.success} role="status">
                   <div style={{ display: "flex", alignItems: "center", gap: 8, color: C.okDeep, fontSize: 15, fontWeight: 700 }}>
-                    <Icon name="check" color={C.okDeep} size={19} />تم البيع{done ? <> · فاتورة <span dir="ltr" style={LATIN}>{done}</span></> : null}
+                    <Icon name="check" color={C.okDeep} size={19} />تم التسجيل{done ? <> · فاتورة <span dir="ltr" style={LATIN}>{done}</span></> : null}
                   </div>
                 </div>
               )}
               {missing && <div style={{ fontSize: 12.5, color: C.sub2, textAlign: "center" }}>{missing}</div>}
               <button type="button" onClick={sell} disabled={!!missing || busy} style={{ height: 62, borderRadius: 31, border: "none", backgroundColor: C.accent, backgroundImage: GRAD, boxShadow: "0 16px 34px rgba(123,70,135,0.32), inset 0 1px 0 rgba(255,255,255,0.25)", color: C.white, fontSize: 17, fontWeight: 700, display: "flex", alignItems: "center", justifyContent: "center", gap: 9, opacity: missing || busy ? 0.55 : 1 }}>
-                <Icon name="print" color={C.white} size={20} />{busy ? "جارٍ البيع…" : "قبول البيع وطباعة الفاتورة"}
+                <Icon name="print" color={C.white} size={20} />
+                {busy ? "جارٍ التسجيل…" : payMode === "gift" ? "تأكيد الهدية وطباعة الإيصال" : payMode === "withdrawal" ? "تأكيد السحب وطباعة الإيصال" : "قبول البيع وطباعة الفاتورة"}
               </button>
             </div>
           </div>

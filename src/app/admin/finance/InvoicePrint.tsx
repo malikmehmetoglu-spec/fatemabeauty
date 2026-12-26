@@ -17,7 +17,7 @@ export type PrintExtras = { staff?: string | null; received?: number | null; cha
 
 const when = (iso: string) => `${arDate(new Date(`${dayKey(new Date(iso))}T12:00:00`), { year: true })} · ${clock(iso)}`;
 const methodsOf = (inv: InvoiceRow) => {
-  const ms = [...new Set((inv.invoice_payments ?? []).filter((p) => p.amount > 0 || p.method === "package").map((p) => PAY_LABEL[p.method]))];
+  const ms = [...new Set((inv.invoice_payments ?? []).filter((p) => p.amount > 0 || p.method === "package" || p.method === "gift" || p.method === "withdrawal").map((p) => PAY_LABEL[p.method]))];
   return ms.length ? ms.join(" + ") : inv.paid ? PAY_LABEL[inv.method] : "آجل";
 };
 const discLabel = (inv: InvoiceRow) => (inv.offer_code ? `خصم (كود ${inv.offer_code})` : "الخصم");
