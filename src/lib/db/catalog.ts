@@ -151,11 +151,21 @@ export async function saveCategory(input: CategoryInput, isNew: boolean) {
 
 /** Swap a category with its neighbour (dir -1 = up, 1 = down). */
 export async function moveCategory(cats: Category[], key: string, dir: -1 | 1) {
-  const list = [...cats].sort((a, b) => a.sort - b.sort);
+  const list = [...cats].sort((a, b) => a.sort - b.sort || a.name.localeCompare(b.name, "ar"));
   const i = list.findIndex((c) => c.key === key), j = i + dir;
   if (i < 0 || j < 0 || j >= list.length) return;
   [list[i], list[j]] = [list[j], list[i]];
   await Promise.all(list.map((c, n) => c.sort === n + 1 ? null : supabase.from("service_categories").update({ sort: n + 1 }).eq("key", c.key).then(must)));
+  invalidate("catalog");
+}
+
+/** Swap a service with its neighbour within its category (dir -1 = up, 1 = down). */
+export async function moveService(services: Service[], key: string, dir: -1 | 1) {
+  const list = [...services].sort((a, b) => a.sort - b.sort || a.name.localeCompare(b.name, "ar"));
+  const i = list.findIndex((s) => s.key === key), j = i + dir;
+  if (i < 0 || j < 0 || j >= list.length) return;
+  [list[i], list[j]] = [list[j], list[i]];
+  await Promise.all(list.map((s, n) => s.sort === n + 1 ? null : supabase.from("services").update({ sort: n + 1 }).eq("key", s.key).then(must)));
   invalidate("catalog");
 }
 

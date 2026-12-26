@@ -123,13 +123,24 @@ export default function PublicBookingPage() {
   const curPubCat = pubCat ?? (service && !service.is_consultation ? (sessionCats.some((c) => c.key === service.category_id) ? service.category_id : "") : null) ?? sessionCats[0]?.key ?? "";
   const kindServices = kind === "consult" ? consultServices
     : sessionCats.length ? sessionServices.filter((x) => (curPubCat ? x.category_id === curPubCat : !sessionCats.some((c) => c.key === x.category_id))) : sessionServices;
-  // step-1 cards: the consultation category (consultant flow) + each other category (specialists flow)
+  // step-1 cards: follow the exact category order configured in admin settings (including consultation category)
   const consultCat = (info?.categories ?? []).find((c) => consultServices.some((x) => x.category_id === c.key)) ?? null;
-  const cards: { kind: Kind; key: string; name: string; sub: string; icon: string; count: number; ready: boolean }[] = [
-    ...sessionCats.map((c) => ({ kind: "session" as const, key: c.key, name: c.name, sub: c.short_description, icon: c.icon, count: sessionServices.filter((x) => x.category_id === c.key).length, ready: true })),
-    ...(otherSessions.length || !sessionCats.length ? [{ kind: "session" as const, key: "", name: sessionCats.length ? "جلسات أخرى" : "جلسة عناية", sub: "", icon: "sparkle", count: sessionCats.length ? otherSessions.length : sessionServices.length, ready: sessionServices.length > 0 }] : []),
-    ...(consultServices.length && info?.consultant ? [{ kind: "consult" as const, key: consultCat?.key ?? "", name: consultCat?.name ?? "استشارة", sub: consultCat?.short_description ?? "", icon: consultCat?.icon ?? "face", count: consultServices.length, ready: consultReady }] : []),
-  ];
+  const cards: { kind: Kind; key: string; name: string; sub: string; icon: string; count: number; ready: boolean }[] = [];
+  for (const c of info?.categories ?? []) {
+    const sessCount = sessionServices.filter((x) => x.category_id === c.key).length;
+    if (sessCount > 0) {
+      cards.push({ kind: "session", key: c.key, name: c.name, sub: c.short_description, icon: c.icon, count: sessCount, ready: true });
+    }
+    if (consultCat?.key === c.key && consultServices.length > 0 && info?.consultant) {
+      cards.push({ kind: "consult", key: c.key, name: c.name, sub: c.short_description, icon: c.icon || "face", count: consultServices.length, ready: consultReady });
+    }
+  }
+  if (otherSessions.length || !sessionCats.length) {
+    cards.push({ kind: "session", key: "", name: sessionCats.length ? "جلسات أخرى" : "جلسة عناية", sub: "", icon: "sparkle", count: sessionCats.length ? otherSessions.length : sessionServices.length, ready: sessionServices.length > 0 });
+  }
+  if (!consultCat && consultServices.length > 0 && info?.consultant) {
+    cards.push({ kind: "consult", key: "", name: "استشارة", sub: "", icon: "face", count: consultServices.length, ready: consultReady });
+  }
   const svcCat = (info?.categories ?? []).find((c) => c.key === (service?.category_id ?? (kind === "session" ? curPubCat : null))) ?? null;
   // only the specialists who provide the chosen service (from «الخدمات التي تقدّمها» in admin; empty there = all)
   const people = (info?.specialists ?? []).filter((p) => !service || !p.services || p.services.includes(service.key));

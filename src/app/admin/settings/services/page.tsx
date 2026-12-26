@@ -9,7 +9,7 @@ import { AdminShell } from "@/components/shell";
 import { DataTable, EmptyState, ErrorNote, GhostButton, Icon, Loading, Tag, Toggle } from "@/components/ui";
 import { useQuery } from "@/lib/db/query";
 import {
-  listAllServices, listCategories, listDevices, listPackages, listRooms, moveCategory, packageSaving, priceLabel, serviceIcon, setPackageActive, setServiceActive,
+  listAllServices, listCategories, listDevices, listPackages, listRooms, moveCategory, moveService, packageSaving, priceLabel, serviceIcon, setPackageActive, setServiceActive,
   usdRate, type Category, type Package, type Service,
 } from "@/lib/db/catalog";
 import { money } from "@/lib/format";
@@ -50,6 +50,13 @@ export default function ServicesPage() {
   const [newIn, setNewIn] = useState<string | undefined>();
   const [editCat, setEditCat] = useState<Category | "new" | null>(null);
   const [editPkg, setEditPkg] = useState<Package | "new" | null>(null);
+  const [moving, setMoving] = useState(false);
+
+  const runMove = async (fn: () => Promise<void>) => {
+    if (moving) return;
+    setMoving(true);
+    try { await fn(); } finally { setMoving(false); }
+  };
 
   const S = services ?? [];
   const C2 = cats ?? [];
@@ -62,7 +69,7 @@ export default function ServicesPage() {
   const deviceName = (id: string | null) => devices?.find((d) => d.id === id)?.name;
 
   return (
-    <AdminShell active="الإعدادات" title="الخدمات والأسعار" subtitle="فئات الخدمات وتعليماتها، ومدد الخدمات وأسعارها وغرفها وأجهزتها"
+    <AdminShell active="الإعدادات" title="الخدمات والأسعار" subtitle="رتّبي الفئات وأنواع الجلسات بأسهم الأعلى والأسفل — ينعكس الترتيب مباشرة على رابط الحجز والتطبيق"
       actions={<div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}><GhostButton icon="plus" onClick={() => setEditCat("new")}>فئة جديدة</GhostButton><GhostButton icon="plus" onClick={() => { setNewIn(undefined); setEdit("new"); }}>خدمة جديدة</GhostButton></div>}>
       {rate == null && S.some((x) => x.price_currency === "USD") && <ErrorNote>بعض الأسعار بالدولار ولم يُحدَّد سعر الصرف بعد، فتظهر للمراجعات «السعر عند الاستفسار». حدّديه من المالية ← سعر الصرف.</ErrorNote>}
       <ExtensionPriceCard />
@@ -86,17 +93,17 @@ export default function ServicesPage() {
                 {cat && <div style={{ fontSize: 12, color: C.sub2 }}>{cat.short_description || "—"}{cat.instructions ? ` · ${cat.instructions.split("\n").filter(Boolean).length} تعليمات للمراجعات` : ""}</div>}
               </div>
               {cat && <div style={{ display: "flex", gap: 6, alignItems: "center" }}>
-                <button type="button" aria-label={`نقل ${cat.name} للأعلى`} disabled={gi === 0} onClick={() => moveCategory(C2, cat.key, -1)} style={{ ...roundBtn, opacity: gi === 0 ? 0.4 : 1 }}><Icon name="up" color={C.accent} size={15} /></button>
-                <button type="button" aria-label={`نقل ${cat.name} للأسفل`} disabled={gi >= C2.length - 1} onClick={() => moveCategory(C2, cat.key, 1)} style={{ ...roundBtn, opacity: gi >= C2.length - 1 ? 0.4 : 1 }}><Icon name="down" color={C.accent} size={15} /></button>
+                <button type="button" aria-label={`نقل ${cat.name} للأعلى`} disabled={moving || gi === 0} onClick={() => runMove(() => moveCategory(C2, cat.key, -1))} style={{ ...roundBtn, opacity: moving || gi === 0 ? 0.4 : 1 }}><Icon name="up" color={C.accent} size={15} /></button>
+                <button type="button" aria-label={`نقل ${cat.name} للأسفل`} disabled={moving || gi >= C2.length - 1} onClick={() => runMove(() => moveCategory(C2, cat.key, 1))} style={{ ...roundBtn, opacity: moving || gi >= C2.length - 1 ? 0.4 : 1 }}><Icon name="down" color={C.accent} size={15} /></button>
                 <button type="button" aria-label={`تعديل ${cat.name}`} onClick={() => setEditCat(cat)} style={roundBtn}><Icon name="edit" color={C.accent} size={15} /></button>
                 <GhostButton icon="plus" onClick={() => { setNewIn(cat.key); setEdit("new"); }}>خدمة</GhostButton>
               </div>}
             </div>
-            {list.length > 0 && <DataTable minWidth={1080}
-              headers={["الخدمة", "المدة", "السعر", "المستويات", "من تقدّمها", "الغرفة الأساسية", "الجهاز", "الحجز أونلاين", "مفعّلة", ""]}
-              widths={[2.3, 0.8, 1.1, 1.1, 1.4, 1, 1, 0.9, 0.7, 0.5]}
+            {list.length > 0 && <DataTable minWidth={1160}
+              headers={["الخدمة", "المدة", "السعر", "المستويات", "من تقدّمها", "الغرفة الأساسية", "الجهاز", "الحجز أونلاين", "مفعّلة", "الترتيب"]}
+              widths={[2.2, 0.75, 1.05, 1.05, 1.35, 0.95, 0.95, 0.9, 0.65, 1.15]}
               rowHeight={62}
-              rows={list.map((s) => [
+              rows={list.map((s, si) => [
                 <>
                   <span style={{ width: 40, height: 40, borderRadius: 20, flexShrink: 0, background: ICON_FILL, display: "flex", alignItems: "center", justifyContent: "center" }}>
                     <Icon name={cat?.icon ?? serviceIcon(s.name)} size={19} color="#A877B6" />
@@ -114,9 +121,17 @@ export default function ServicesPage() {
                 deviceName(s.device_id) ?? <span style={{ color: C.muted }}>—</span>,
                 s.bookable_online ? <Tag key="o" kind="green">نعم</Tag> : <Tag key="o" kind="gray">من الاستقبال</Tag>,
                 <Toggle key="a" on={s.active} label={`تفعيل ${s.name}`} onChange={(v) => setServiceActive(s.key, v)} />,
-                <button key="e" type="button" onClick={() => setEdit(s)} aria-label={`تعديل ${s.name}`} style={{ width: 36, height: 36, borderRadius: 18, border: "1px solid #EADCF0", background: C.white, display: "flex", alignItems: "center", justifyContent: "center" }}>
-                  <Icon name="edit" color={C.accent} size={15} />
-                </button>,
+                <div key="e" style={{ display: "flex", gap: 4, alignItems: "center" }}>
+                  <button type="button" aria-label={`نقل ${s.name} للأعلى`} disabled={moving || si === 0} onClick={() => runMove(() => moveService(list, s.key, -1))} style={{ ...roundBtn, width: 30, height: 30, borderRadius: 15, opacity: moving || si === 0 ? 0.35 : 1 }}>
+                    <Icon name="up" color={C.accent} size={13} />
+                  </button>
+                  <button type="button" aria-label={`نقل ${s.name} للأسفل`} disabled={moving || si >= list.length - 1} onClick={() => runMove(() => moveService(list, s.key, 1))} style={{ ...roundBtn, width: 30, height: 30, borderRadius: 15, opacity: moving || si >= list.length - 1 ? 0.35 : 1 }}>
+                    <Icon name="down" color={C.accent} size={13} />
+                  </button>
+                  <button type="button" onClick={() => setEdit(s)} aria-label={`تعديل ${s.name}`} style={{ ...roundBtn, width: 30, height: 30, borderRadius: 15 }}>
+                    <Icon name="edit" color={C.accent} size={13} />
+                  </button>
+                </div>,
               ])}
             />}
           </section>
