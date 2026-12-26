@@ -41,8 +41,10 @@ export type PubInfo = {
   services: PubService[]; categories?: PubCategory[]; specialists: PubPerson[]; consultant: PubPerson | null; hours: Hours;
   centre: { phone: string | null; whatsapp: string | null } | null; horizon_days: number;
 };
+/** VIP price = base price × 1.7, rounded up to nearest 5 SYP (same rule as server private.vip_price). */
+export const vipPrice = (base: number) => Math.ceil((base * 1.7) / 5) * 5;
 export type PubSlot = { starts_at: string; available: boolean };
-export type PubResult = { starts_at: string; minutes: number; service: string; specialist: string | null; phone?: string | null; level?: string | null; price?: number | null; consult?: boolean };
+export type PubResult = { starts_at: string; minutes: number; service: string; specialist: string | null; phone?: string | null; level?: string | null; price?: number | null; consult?: boolean; vip?: boolean };
 
 /** "+963991234567" → "0991 234 567" (shown on the success screen). */
 export function localPhone(p?: string | null) {
@@ -66,7 +68,13 @@ export async function getBookingWeekdays(service: string, specialist: string | n
   return (data ?? []) as number[];
 }
 
-export async function getPublicSlots(day: string, service: string, specialist: string | null, level?: string | null): Promise<PubSlot[]> {
+export async function getPublicSlots(day: string, service: string, specialist: string | null, level?: string | null, vip = false): Promise<PubSlot[]> {
+  if (vip) {
+    // @ts-expect-error RPC added via SQL migration 0221
+    const { data, error } = await supabase.rpc("public_slots_vip", { p_day: day, p_service: service, p_specialist: specialist ?? undefined, p_level: level ?? undefined });
+    if (error) throw new Error(error.message);
+    return (data ?? []) as unknown as PubSlot[];
+  }
   const { data, error } = level
     ? await supabase.rpc("public_slots_level", { p_day: day, p_service: service, p_specialist: specialist ?? undefined, p_level: level })
     : await supabase.rpc("public_slots", { p_day: day, p_service: service, p_specialist: specialist ?? undefined });
@@ -74,8 +82,14 @@ export async function getPublicSlots(day: string, service: string, specialist: s
   return (data ?? []) as PubSlot[];
 }
 
-export async function publicBook(p: { service: string; starts: string; specialist: string | null; name: string; phone: string; note: string; level?: string | null }): Promise<PubResult> {
+export async function publicBook(p: { service: string; starts: string; specialist: string | null; name: string; phone: string; note: string; level?: string | null; vip?: boolean }): Promise<PubResult> {
   const args = { p_service: p.service, p_starts: p.starts, p_specialist: p.specialist as string, p_name: p.name, p_phone: p.phone, p_note: p.note || undefined };
+  if (p.vip) {
+    // @ts-expect-error RPC added via SQL migration 0221
+    const { data, error } = await supabase.rpc("public_book_vip", { ...args, p_level: p.level ?? undefined });
+    if (error) throw new Error(error.message);
+    return data as unknown as PubResult;
+  }
   const { data, error } = p.level
     ? await supabase.rpc("public_book_level", { ...args, p_level: p.level })
     : await supabase.rpc("public_book", args);
@@ -103,8 +117,8 @@ const CODES: Record<string, string> = {
   closed: "المواعيد ممتلئة في هذا اليوم. اختاري يوماً آخر.",
   taken: "هذا الوقت حُجز للتو. اختاري وقتاً آخر.",
   "slot taken": "هذا الوقت حُجز للتو. اختاري وقتاً آخر.",
-  overlap: "لديكِ موعد آخر بهذا الرقم في الوقت نفسه.",
-  limit: "لديكِ موعدان قادمان بهذا الرقم. لحجز المزيد تواصلي معنا أو أديري مواعيدكِ من التطبيق.",
+  overlap: "لديكِ موعد آخر من نفس التصنيف بهذا الرقم في الوقت نفسه.",
+  limit: "وصلتِ إلى الحد الأقصى للمواعيد القادمة بهذا الرقم. لحجز المزيد تواصلي معنا أو أديري مواعيدكِ من التطبيق.",
 };
 
 export function publicError(e: unknown) {

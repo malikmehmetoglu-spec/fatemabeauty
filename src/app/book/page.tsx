@@ -16,7 +16,7 @@ import { AR_DAYS, AR_MONTHS, initials } from "@/lib/data";
 import { clock, dayKey, money } from "@/lib/format";
 import {
   getBookingWeekdays, getPublicInfo, getPublicSlots, icsFile, localPhone, nextDays, normalisePhone, publicBook, publicError,
-  durationLabel, levelsOfService, pubPrice, type PubInfo, type PubLevel, type PubPerson, type PubResult, type PubService, type PubSlot,
+  durationLabel, levelsOfService, pubPrice, vipPrice, type PubInfo, type PubLevel, type PubPerson, type PubResult, type PubService, type PubSlot,
 } from "@/lib/db/publicBooking";
 import LevelPicker from "./LevelPicker";
 import { DayPromoTag, isDiscountDay, NationalDayBanner, NationalStarsAmbient, PromoPrice, useNationalPromo } from "./nationalDay";
@@ -75,6 +75,7 @@ export default function PublicBookingPage() {
   const [loadErr, setLoadErr] = useState("");
   const [now, setNow] = useState<Date | null>(null);
 
+  const [vip, setVip] = useState(false);
   const [kind, setKind] = useState<Kind | null>(null);
   const [service, setService] = useState<PubService | null>(null);
   const [specialist, setSpecialist] = useState<string | null>(null); // null = any
@@ -95,11 +96,18 @@ export default function PublicBookingPage() {
   const refs = { 1: useRef<HTMLElement>(null), 2: useRef<HTMLElement>(null), 3: useRef<HTMLElement>(null), 4: useRef<HTMLElement>(null), top: useRef<HTMLDivElement>(null) };
   const goTo = (r: React.RefObject<HTMLElement | HTMLDivElement | null>) => setTimeout(() => r.current?.scrollIntoView({ behavior: "smooth", block: "start" }), 80);
 
+  const toggleVip = useCallback(() => {
+    setVip((v) => !v);
+    setTime(null);
+    setErr("");
+  }, []);
+
   const load = useCallback(() => {
     setLoadErr("");
     getPublicInfo().then((i) => setInfo(linkInfo(i))).catch((e) => setLoadErr(publicError(e)));
   }, []);
   useEffect(() => {
+    if (new URLSearchParams(window.location.search).get("vip") === "1") setVip(true);
     load();
     setNow(new Date());
     const t = setInterval(() => setNow(new Date()), 30_000);
@@ -152,8 +160,11 @@ export default function PublicBookingPage() {
   const level: PubLevel | null = levels.find((l) => l.id === levelId) ?? levels[0] ?? null;
   const hasLevels = levels.length > 1;
   const minutes = level?.minutes ?? service?.minutes ?? 0;
-  const priceText = service ? (level ? money(level.price) : pubPrice(service)) : null;
-  const serviceText = service ? `${service.name}${hasLevels && level ? ` · ${level.name}` : ""} · ${durationLabel(minutes)}` : null;
+  const rawPrice = service ? (level ? level.price : service.price) : null;
+  const priceText = service
+    ? (rawPrice != null ? money(vip ? vipPrice(rawPrice) : rawPrice) : pubPrice(service))
+    : null;
+  const serviceText = service ? `${service.name}${hasLevels && level ? ` · ${level.name}` : ""}${vip ? " · ★ VIP" : ""} · ${durationLabel(minutes)}` : null;
   function pickLevel(id: string) { setLevelId(id); setTime(null); setErr(""); }
 
   const days = useMemo(() => (now ? nextDays(DAYS_AHEAD) : []), [now?.toDateString()]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -185,9 +196,9 @@ export default function PublicBookingPage() {
   const fetchSlots = useCallback(async () => {
     if (!service || !day) return;
     setSlots(null); setSlotErr("");
-    try { setSlots(await getPublicSlots(day, service.key, specialistParam, level?.id ?? null)); }
+    try { setSlots(await getPublicSlots(day, service.key, specialistParam, level?.id ?? null, vip)); }
     catch (e) { setSlotErr(publicError(e)); }
-  }, [service, day, specialistParam, level?.id]);
+  }, [service, day, specialistParam, level?.id, vip]);
   useEffect(() => { fetchSlots(); }, [fetchSlots]);
 
   // Background check: find all open days that are completely booked (0 available slots) in one clean pass
@@ -204,7 +215,7 @@ export default function PublicBookingPage() {
         const res = await Promise.all(
           batch.map(async (k) => {
             try {
-              const list = await getPublicSlots(k, service.key, specialistParam, level?.id ?? null);
+              const list = await getPublicSlots(k, service.key, specialistParam, level?.id ?? null, vip);
               const tNow = Date.now();
               const hasFree = list.some((x) => x.available && new Date(x.starts_at).getTime() > tNow);
               return hasFree ? null : k;
@@ -225,7 +236,7 @@ export default function PublicBookingPage() {
       }
     })();
     return () => { cancelled = true; };
-  }, [service?.key, specialistParam, level?.id, days.length, openWd.join(",")]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [service?.key, specialistParam, level?.id, vip, days.length, openWd.join(",")]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const shownDays = useMemo(() => days.filter((k) => !fullDays.has(k)), [days, fullDays]);
 
@@ -268,7 +279,7 @@ export default function PublicBookingPage() {
     if (!ph) { setErr("اكتبي رقم موبايل سوري صحيحاً، مثل 0991 234 567."); return; }
     setBusy(true);
     try {
-      const r = await publicBook({ service: service.key, starts: time, specialist: specialistParam, name: name.trim(), phone: ph, note: note.trim(), level: level?.id ?? null });
+      const r = await publicBook({ service: service.key, starts: time, specialist: specialistParam, name: name.trim(), phone: ph, note: note.trim(), level: level?.id ?? null, vip });
       setResult(r);
       goTo(refs.top);
     } catch (e) {
@@ -294,10 +305,11 @@ export default function PublicBookingPage() {
 
   const step1Done = !!service;
   const baseNumericPrice = service ? (level ? level.price : service.price) : null;
-  const summaryDiscounted = promoActive && !!service && !service.is_consultation && isDiscountDay(day) && baseNumericPrice != null && baseNumericPrice > 0;
+  const summaryDiscounted = !vip && promoActive && !!service && !service.is_consultation && isDiscountDay(day) && baseNumericPrice != null && baseNumericPrice > 0;
   const summaryPriceDark: ReactNode = summaryDiscounted ? <PromoPrice price={baseNumericPrice!} dark /> : priceText;
   const summaryPriceLight: ReactNode = summaryDiscounted ? <PromoPrice price={baseNumericPrice!} /> : priceText;
   const summary: [string, string, ReactNode][] = [
+    ...(vip ? [["sparkle", "نوع الحجز", "★ VIP (×1.7)"] as [string, string, ReactNode]] : []),
     ["sparkle", "الفئة", kind ? (kind === "consult" ? consultCat?.name ?? "استشارة" : sessionCats.find((c) => c.key === curPubCat)?.name ?? "جلسة عناية") : null],
     ["drop", "الخدمة", serviceText],
     ["cal", "اليوم", day && service ? dayLabel(day) : null],
@@ -305,7 +317,7 @@ export default function PublicBookingPage() {
     ["wallet", "السعر", summaryPriceDark],
   ];
   const mobileSummaryRows: [string, string, ReactNode][] = [
-    ...summary.slice(0, 4),
+    ...summary.slice(0, -1),
     ["wallet", "السعر", summaryPriceLight],
   ];
 
@@ -318,7 +330,7 @@ export default function PublicBookingPage() {
     info, loadErr, load, now, kind, service, levels, level, hasLevels, minutes, priceText, pickLevel, specialist, day, time, slots, slotErr, name, setName, phone, setPhone, note, setNote, busy, err, setErr, result,
     cards, curPubCat, consultCat, sessionCats, sessionServices, consultServices, kindServices, svcCat, people, noProvider, chosenPerson,
     days: daysChecking ? [] : shownDays, isOpen, visibleSlots, freeCount, parts, pickCard, pickService, pickSpecialist, pickDay, pickTime, submit, downloadIcs, restart, fetchSlots,
-    contact, waLink, siteHref, promoActive,
+    contact, waLink, siteHref, promoActive, vip, toggleVip,
   }} />;
   if (phoneCards) return cardView;
 
@@ -338,10 +350,10 @@ export default function PublicBookingPage() {
         {result ? (
           <section className={s.done} aria-live="polite">
             <div className={s.doneMark}><Icon name="check" color="#fff" size={40} stroke={2.4} /></div>
-            <h1 className={s.doneTitle}>تم تأكيد حجزكِ</h1>
+            <h1 className={s.doneTitle}>تم تأكيد حجزكِ{result.vip ? " ★ VIP" : ""}</h1>
             <p className={s.doneText}>موعدكِ <b style={{ color: C.accent }}>{dayLabel(dayKey(new Date(result.starts_at)))}</b> الساعة <b className="latin" style={{ color: C.accent }}>{clock(result.starts_at)}</b> بتوقيت حمص. ستصلكِ رسالة تأكيد على الرقم <b className="latin" dir="ltr" style={{ unicodeBidi: "isolate", whiteSpace: "nowrap" }}>{localPhone(result.phone || phone)}</b></p>
             <div className={`${s.miniSum} ${s.doneCard}`}>
-              <div className={s.miniRow}><span>الحالة</span><span style={{ color: C.accent, fontWeight: 700 }}>مؤكد</span></div>
+              <div className={s.miniRow}><span>الحالة</span><span style={{ color: result.vip ? "#9A7526" : C.accent, fontWeight: 700 }}>{result.vip ? "مؤكد · ★ VIP" : "مؤكد"}</span></div>
               <div className={s.miniRow}><span>الجلسة</span><span>{result.service}</span></div>
               {result.level && <div className={s.miniRow}><span>المستوى</span><span>{result.level}</span></div>}
               <div className={s.miniRow}><span>اليوم</span><span>{dayLabel(dayKey(new Date(result.starts_at)))}</span></div>
@@ -349,7 +361,7 @@ export default function PublicBookingPage() {
               {(() => {
                 const rDay = dayKey(new Date(result.starts_at));
                 const origP = baseNumericPrice ?? result.price ?? null;
-                const disc = promoActive && !result.consult && isDiscountDay(rDay) && origP != null && origP > 0;
+                const disc = !result.vip && promoActive && !result.consult && isDiscountDay(rDay) && origP != null && origP > 0;
                 if (disc) return <div className={s.miniRow}><span>السعر</span><span><PromoPrice price={origP} /></span></div>;
                 return result.price != null && result.price > 0 ? <div className={s.miniRow}><span>السعر</span><span>{money(result.price)}</span></div> : null;
               })()}
@@ -399,6 +411,35 @@ export default function PublicBookingPage() {
                   {/* 1 — kind, service, specialist */}
                   <section className={s.step} ref={refs[1]}>
                     <StepHead n={1} title="اختاري جلستكِ" sub="من فئات العناية في المركز" done={step1Done} />
+                    <button
+                      type="button"
+                      onClick={toggleVip}
+                      aria-pressed={vip}
+                      style={{
+                        width: "100%",
+                        marginBottom: 14,
+                        padding: "13px 16px",
+                        borderRadius: 22,
+                        border: vip ? "1.5px solid #C9A24B" : "1.5px dashed #EBD9A8",
+                        background: vip ? "linear-gradient(145deg, #FFF8E6, #F6E5B8)" : "#FBF7EC",
+                        color: "#7A5B14",
+                        display: "flex",
+                        alignItems: "center",
+                        gap: 12,
+                        textAlign: "right",
+                        cursor: "pointer",
+                        fontFamily: "inherit",
+                      }}
+                    >
+                      <span style={{ width: 38, height: 38, borderRadius: 19, flexShrink: 0, background: vip ? "#C9A24B" : "#F3E4BE", color: vip ? "#FFFFFF" : "#9A7526", display: "flex", alignItems: "center", justifyContent: "center", fontSize: 18, fontWeight: 800 }}>★</span>
+                      <span style={{ flex: 1, minWidth: 0, lineHeight: 1.45 }}>
+                        <span style={{ display: "block", fontSize: 15, fontWeight: 800 }}>حجز VIP {vip ? "· مفعّل" : ""}</span>
+                        <span style={{ display: "block", fontSize: 12.5, color: "#8A6A1E" }}>أولوية الحجز من المواعيد الاحتياطية اليومية · السعر <span className="latin" dir="ltr">×1.7</span></span>
+                      </span>
+                      <span style={{ height: 32, padding: "0 14px", borderRadius: 16, background: vip ? "#9A7526" : "#FFFFFF", color: vip ? "#FFFFFF" : "#9A7526", border: "1px solid #E2C77E", fontSize: 12.5, fontWeight: 700, display: "inline-flex", alignItems: "center", whiteSpace: "nowrap" }}>
+                        {vip ? "مفعّل ✓" : "تفعيل VIP"}
+                      </span>
+                    </button>
                     <div className={s.kinds}>
                       {cards.map((c) => {
                         const on = kind === c.kind && (c.kind === "consult" || curPubCat === c.key);
@@ -432,9 +473,13 @@ export default function PublicBookingPage() {
                               <span className={s.svcMeta}>
                                 <span>{x.minutes} دقيقة</span>
                                 <b>
-                                  {promoActive && !x.is_consultation && x.price != null && x.price > 0
-                                    ? <PromoPrice price={x.price} priceFrom={x.price_from} />
-                                    : pubPrice(x)}
+                                  {x.price == null
+                                    ? "السعر عند الاستفسار"
+                                    : vip
+                                      ? `${money(vipPrice(x.price))} ★`
+                                      : promoActive && !x.is_consultation && x.price > 0
+                                        ? <PromoPrice price={x.price} priceFrom={x.price_from} />
+                                        : pubPrice(x)}
                                 </b>
                               </span>
                             </button>
@@ -446,7 +491,7 @@ export default function PublicBookingPage() {
                     {service && hasLevels && (
                       <>
                         <div className={s.subHead}>مستوى الجلسة</div>
-                        <LevelPicker levels={levels} value={level?.id ?? null} onChange={pickLevel} discountActive={promoActive && !service.is_consultation} />
+                        <LevelPicker levels={vip ? levels.map((l) => ({ ...l, price: vipPrice(l.price) })) : levels} value={level?.id ?? null} onChange={pickLevel} discountActive={!vip && promoActive && !service.is_consultation} />
                       </>
                     )}
                     {svcCat?.not_for_pregnant && <PregnancyNotice style={{ marginTop: 14 }} />}

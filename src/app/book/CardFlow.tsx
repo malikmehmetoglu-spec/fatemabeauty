@@ -13,7 +13,7 @@ import { R } from "@/lib/routes";
 import { appHref } from "@/lib/hosts";
 import { AR_DAYS, AR_MONTHS, initials } from "@/lib/data";
 import { clock, dayKey, money } from "@/lib/format";
-import { durationLabel, levelsOfService, localPhone, normalisePhone, pubPrice, type PubCategory, type PubInfo, type PubLevel, type PubPerson, type PubResult, type PubService, type PubSlot } from "@/lib/db/publicBooking";
+import { durationLabel, levelsOfService, localPhone, normalisePhone, pubPrice, vipPrice, type PubCategory, type PubInfo, type PubLevel, type PubPerson, type PubResult, type PubService, type PubSlot } from "@/lib/db/publicBooking";
 import LevelPicker from "./LevelPicker";
 import { DayPromoTag, isDiscountDay, NationalDayBanner, NationalStarsAmbient, PromoPrice } from "./nationalDay";
 import { C } from "@/lib/tokens";
@@ -60,6 +60,7 @@ export type BookingCtx = {
   pickDay: (k: string) => void; pickTime: (iso: string) => void; submit: () => void; downloadIcs: () => void; restart: () => void; fetchSlots: () => void;
   contact: string | null; waLink: string | null; siteHref: string;
   promoActive: boolean;
+  vip: boolean; toggleVip: () => void;
 };
 
 const STEPS = ["الفئة", "الجلسة", "المستوى", "الأخصائية", "اليوم", "الساعة", "بياناتكِ", "تأكيد"];
@@ -200,6 +201,35 @@ export default function CardFlow({ ctx }: { ctx: BookingCtx }) {
         <>
           {head({ n: 0, title: "اختاري فئة جلستكِ", sub: "جلسات العناية في المركز — نختار لكِ أخصائية متاحة تلقائياً." })}
           <div className={s.body}>
+            <button
+              type="button"
+              onClick={c.toggleVip}
+              aria-pressed={c.vip}
+              style={{
+                width: "100%",
+                marginBottom: 12,
+                padding: "12px 14px",
+                borderRadius: 20,
+                border: c.vip ? "1.5px solid #C9A24B" : "1.5px dashed #EBD9A8",
+                background: c.vip ? "linear-gradient(145deg, #FFF8E6, #F6E5B8)" : "#FBF7EC",
+                color: "#7A5B14",
+                display: "flex",
+                alignItems: "center",
+                gap: 10,
+                textAlign: "right",
+                cursor: "pointer",
+                fontFamily: "inherit",
+              }}
+            >
+              <span style={{ width: 34, height: 34, borderRadius: 17, flexShrink: 0, background: c.vip ? "#C9A24B" : "#F3E4BE", color: c.vip ? "#FFFFFF" : "#9A7526", display: "flex", alignItems: "center", justifyContent: "center", fontSize: 16, fontWeight: 800 }}>★</span>
+              <span style={{ flex: 1, minWidth: 0, lineHeight: 1.4 }}>
+                <span style={{ display: "block", fontSize: 14.5, fontWeight: 800 }}>حجز VIP {c.vip ? "· مفعّل" : ""}</span>
+                <span style={{ display: "block", fontSize: 12, color: "#8A6A1E" }}>أولوية من المواعيد الاحتياطية اليومية · السعر <span className="latin" dir="ltr">×1.7</span></span>
+              </span>
+              <span style={{ height: 28, padding: "0 11px", borderRadius: 14, background: c.vip ? "#9A7526" : "#FFFFFF", color: c.vip ? "#FFFFFF" : "#9A7526", border: "1px solid #E2C77E", fontSize: 12, fontWeight: 700, display: "inline-flex", alignItems: "center", whiteSpace: "nowrap" }}>
+                {c.vip ? "مفعّل ✓" : "تفعيل"}
+              </span>
+            </button>
             <div className={s.types}>
               {c.cards.map((card, i) => {
                 const dark = card.kind === "consult";
@@ -227,7 +257,7 @@ export default function CardFlow({ ctx }: { ctx: BookingCtx }) {
       );
       case 1: return (
         <>
-          {head({ n: 1, title: c.kind === "consult" ? "اختاري نوع الاستشارة" : "اختاري الجلسة", sub: typeName ? <>ضمن <b>{typeName}</b> · {count(c.kindServices.length)}</> : undefined })}
+          {head({ n: 1, title: c.kind === "consult" ? "اختاري نوع الاستشارة" : "اختاري الجلسة", sub: typeName ? <>ضمن <b>{typeName}</b> · {count(c.kindServices.length)}{c.vip ? " · ★ VIP" : ""}</> : undefined })}
           <div className={s.body}>
             {c.svcCat?.not_for_pregnant && <PregnancyNotice style={{ marginBottom: 12 }} />}
             <div className={s.list}>
@@ -242,9 +272,11 @@ export default function CardFlow({ ctx }: { ctx: BookingCtx }) {
                       <b>
                         {x.price == null
                           ? "السعر عند الاستفسار"
-                          : c.promoActive && !x.is_consultation && x.price > 0
-                            ? <PromoPrice price={x.price} priceFrom={x.price_from} />
-                            : pubPrice(x)}
+                          : c.vip
+                            ? `${money(vipPrice(x.price))} ★`
+                            : c.promoActive && !x.is_consultation && x.price > 0
+                              ? <PromoPrice price={x.price} priceFrom={x.price_from} />
+                              : pubPrice(x)}
                       </b>
                     </span>
                   </button>
@@ -261,7 +293,7 @@ export default function CardFlow({ ctx }: { ctx: BookingCtx }) {
             {skipSession && c.service && (
               <div className={s.autoNote}><Icon name="check" size={16} color={C.accent} stroke={2.4} />اخترنا لكِ «{c.service.name}» — الخدمة الوحيدة في هذا النوع.</div>
             )}
-            <LevelPicker layout="stack" levels={c.levels} value={c.level?.id ?? null} onChange={c.pickLevel} discountActive={c.promoActive && !c.service?.is_consultation} />
+            <LevelPicker layout="stack" levels={c.vip ? c.levels.map((l) => ({ ...l, price: vipPrice(l.price) })) : c.levels} value={c.level?.id ?? null} onChange={c.pickLevel} discountActive={!c.vip && c.promoActive && !c.service?.is_consultation} />
           </div>
           <div className={s.actions}><button type="button" className={s.primary} onClick={() => go(4)}>متابعة{c.level ? ` · ${c.level.name}` : ""}<Icon name="chev" size={19} color="#fff" /></button></div>
         </>
@@ -449,18 +481,14 @@ export default function CardFlow({ ctx }: { ctx: BookingCtx }) {
                 <div className={s.receiptGlow} aria-hidden />
                 {c.service && (() => {
                   const baseP = c.level ? c.level.price : c.service.price;
-                  const disc = c.promoActive && !c.service.is_consultation && isDiscountDay(c.day) && baseP != null && baseP > 0;
+                  const disc = !c.vip && c.promoActive && !c.service.is_consultation && isDiscountDay(c.day) && baseP != null && baseP > 0;
                   return (
                     <div className={s.rPrice}>
-                      <span>{typeName}</span>
+                      <span>{typeName}{c.vip ? " · ★ VIP" : ""}</span>
                       <b>
                         {disc
                           ? <PromoPrice price={baseP} dark />
-                          : c.level
-                            ? c.priceText
-                            : c.service.price == null
-                              ? "السعر عند الاستفسار"
-                              : pubPrice(c.service)}
+                          : c.priceText ?? (c.service.price == null ? "السعر عند الاستفسار" : pubPrice(c.service))}
                       </b>
                     </div>
                   );
@@ -477,7 +505,7 @@ export default function CardFlow({ ctx }: { ctx: BookingCtx }) {
             </div>
             <div className={s.actions}>
               <button type="button" className={s.primary} onClick={c.submit} disabled={c.busy}>
-                {c.busy ? <><span className={s.spin} aria-hidden />جارٍ الحجز…</> : <><Icon name="calcheck" color="#fff" size={21} />ثبّتي الموعد</>}
+                {c.busy ? <><span className={s.spin} aria-hidden />جارٍ الحجز…</> : <><Icon name="calcheck" color="#fff" size={21} />ثبّتي الموعد{c.vip ? " ★ VIP" : ""}</>}
               </button>
             </div>
           </>
@@ -496,10 +524,10 @@ export default function CardFlow({ ctx }: { ctx: BookingCtx }) {
       <section className={`${s.card} ${s.success}`} aria-live="polite">
         <div className={s.burst} aria-hidden>{Array.from({ length: 12 }, (_, i) => <i key={i} style={{ ["--a" as string]: `${i * 30}deg`, animationDelay: `${120 + (i % 3) * 40}ms` }} />)}</div>
         <div className={s.doneMark}><Icon name="check" color="#fff" size={40} stroke={2.4} /></div>
-        <h2 className={s.doneTitle}>تم تأكيد حجزكِ</h2>
+        <h2 className={s.doneTitle}>تم تأكيد حجزكِ{r.vip ? " ★ VIP" : ""}</h2>
         <p className={s.doneText}>موعدكِ <b>{dayLabel(dayKey(new Date(r.starts_at)))}</b> الساعة <b className="latin">{clock(r.starts_at)}</b> بتوقيت حمص. ستصلكِ رسالة تأكيد على الرقم <b className="latin" dir="ltr" style={{ unicodeBidi: "isolate", whiteSpace: "nowrap" }}>{localPhone(r.phone || c.phone)}</b></p>
         <div className={s.miniSum}>
-          <div className={s.miniRow}><span>الحالة</span><span style={{ color: C.accent, fontWeight: 700 }}>مؤكد</span></div>
+          <div className={s.miniRow}><span>الحالة</span><span style={{ color: r.vip ? "#9A7526" : C.accent, fontWeight: 700 }}>{r.vip ? "مؤكد · ★ VIP" : "مؤكد"}</span></div>
           <div className={s.miniRow}><span>الجلسة</span><span>{r.service}</span></div>
           {r.level && <div className={s.miniRow}><span>المستوى</span><span>{r.level}</span></div>}
           <div className={s.miniRow}><span>اليوم</span><span>{dayLabel(dayKey(new Date(r.starts_at)))}</span></div>
@@ -507,7 +535,7 @@ export default function CardFlow({ ctx }: { ctx: BookingCtx }) {
           {(() => {
             const rDay = dayKey(new Date(r.starts_at));
             const origP = c.level ? c.level.price : c.service?.price ?? r.price ?? null;
-            const disc = c.promoActive && !r.consult && isDiscountDay(rDay) && origP != null && origP > 0;
+            const disc = !r.vip && c.promoActive && !r.consult && isDiscountDay(rDay) && origP != null && origP > 0;
             if (disc) return <div className={s.miniRow}><span>السعر</span><span><PromoPrice price={origP} /></span></div>;
             return r.price != null && r.price > 0 ? <div className={s.miniRow}><span>السعر</span><span>{money(r.price)}</span></div> : null;
           })()}
