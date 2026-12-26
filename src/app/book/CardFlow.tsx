@@ -13,7 +13,7 @@ import { R } from "@/lib/routes";
 import { appHref } from "@/lib/hosts";
 import { AR_DAYS, AR_MONTHS, initials } from "@/lib/data";
 import { clock, dayKey, money } from "@/lib/format";
-import { durationLabel, levelsOfService, localPhone, normalisePhone, pubPrice, vipPrice, type PubCategory, type PubInfo, type PubLevel, type PubPerson, type PubResult, type PubService, type PubSlot } from "@/lib/db/publicBooking";
+import { durationLabel, isStandbySlot, levelsOfService, localPhone, normalisePhone, pubPrice, vipPrice, type PubCategory, type PubInfo, type PubLevel, type PubPerson, type PubResult, type PubService, type PubSlot } from "@/lib/db/publicBooking";
 import LevelPicker from "./LevelPicker";
 import { DayPromoTag, isDiscountDay, NationalDayBanner, NationalStarsAmbient, PromoPrice } from "./nationalDay";
 import { C } from "@/lib/tokens";
@@ -61,6 +61,7 @@ export type BookingCtx = {
   contact: string | null; waLink: string | null; siteHref: string;
   promoActive: boolean;
   vip: boolean; toggleVip: () => void;
+  isStandby: boolean; standbyAck: boolean; setStandbyAck: (v: boolean) => void;
 };
 
 const STEPS = ["الفئة", "الجلسة", "المستوى", "الأخصائية", "اليوم", "الساعة", "بياناتكِ", "تأكيد"];
@@ -387,11 +388,16 @@ export default function CardFlow({ ctx }: { ctx: BookingCtx }) {
                 {!c.slots && !c.slotErr && <div className={s.peekRow}>{[0, 1, 2].map((i) => <span key={i} className={`${s.skSlot} ${s.sk}`} style={{ height: 50 }} />)}</div>}
                 {c.slots && c.freeCount > 0 && (
                   <div className={s.peekRow}>
-                    {c.visibleSlots.filter((x) => x.available).slice(0, 3).map((x) => (
-                      <button key={x.starts_at} type="button" className={s.slot} onClick={() => chooseTime(x.starts_at)} aria-label={`الساعة ${clock(x.starts_at)}`}>
-                        <span className="latin">{clock(x.starts_at)}</span>
-                      </button>
-                    ))}
+                    {c.visibleSlots.filter((x) => x.available).slice(0, 3).map((x) => {
+                      const sb = isStandbySlot(c.service?.key, x.starts_at);
+                      return (
+                        <button key={x.starts_at} type="button" className={s.slot} onClick={() => chooseTime(x.starts_at)} aria-label={sb ? `موعد انتظار ${clock(x.starts_at)}` : `الساعة ${clock(x.starts_at)}`}
+                          style={sb ? { background: "#FFF8E6", border: "1.5px dashed #D9A441", color: "#8A5A12" } : undefined}>
+                          <span className="latin">{clock(x.starts_at)}</span>
+                          {sb && <span style={{ display: "block", fontSize: 10.5, fontWeight: 700 }}>موعد انتظار</span>}
+                        </button>
+                      );
+                    })}
                   </div>
                 )}
                 {c.slots && c.freeCount === 0 && <div className={s.personTitle} style={{ marginTop: 8 }}>لا أوقات متاحة في هذا اليوم، اختاري يوماً آخر.</div>}
@@ -428,13 +434,18 @@ export default function CardFlow({ ctx }: { ctx: BookingCtx }) {
               <div key={p.label}>
                 <div className={s.part}>{p.label}</div>
                 <div className={s.slots}>
-                  {p.list.map((x) => (
-                    <button key={x.starts_at} type="button" disabled={!x.available} className={`${s.slot} ${c.time === x.starts_at ? s.slotOn : ""}`}
-                      onClick={() => chooseTime(x.starts_at)} aria-pressed={c.time === x.starts_at} aria-label={x.available ? `الساعة ${clock(x.starts_at)}` : `الساعة ${clock(x.starts_at)} محجوزة`}>
-                      <span className={`${s.slotT} latin`}>{clock(x.starts_at)}</span>
-                      {!x.available && <span className={s.slotBusy}>محجوز</span>}
-                    </button>
-                  ))}
+                  {p.list.map((x) => {
+                    const sb = isStandbySlot(c.service?.key, x.starts_at);
+                    const on = c.time === x.starts_at;
+                    return (
+                      <button key={x.starts_at} type="button" disabled={!x.available} className={`${s.slot} ${on ? s.slotOn : ""}`}
+                        onClick={() => chooseTime(x.starts_at)} aria-pressed={on} aria-label={sb ? `موعد انتظار ${clock(x.starts_at)}` : x.available ? `الساعة ${clock(x.starts_at)}` : `الساعة ${clock(x.starts_at)} محجوزة`}
+                        style={sb && !on ? { background: "#FFF8E6", border: "1.5px dashed #D9A441", color: "#8A5A12" } : undefined}>
+                        <span className={`${s.slotT} latin`}>{clock(x.starts_at)}</span>
+                        {!x.available ? <span className={s.slotBusy}>محجوز</span> : sb ? <span style={{ fontSize: 10.5, fontWeight: 700 }}>موعد انتظار</span> : null}
+                      </button>
+                    );
+                  })}
                 </div>
               </div>
             ))}
@@ -470,7 +481,7 @@ export default function CardFlow({ ctx }: { ctx: BookingCtx }) {
           ["drop", "الخدمة", c.service ? (skipLevel ? `${c.service.name} · ${durationLabel(c.minutes)}` : c.service.name) : null, skipSession ? 0 : 1],
           ...(!skipLevel && c.level ? [["history", "المستوى", `${c.level.name} · ${durationLabel(c.level.minutes)}`, 2] as [string, string, string | null, number]] : []),
           ["cal", "اليوم", c.day ? dayLabel(c.day) : null, 4],
-          ["clock", "الساعة", c.time ? `${clock(c.time)} بتوقيت حمص` : null, 5],
+          ["clock", "الساعة", c.time ? `${clock(c.time)} بتوقيت حمص${c.isStandby ? " · موعد انتظار" : ""}` : null, 5],
           ["phone", "بياناتكِ", `${c.name.trim()} · ${c.phone.trim()}`, 6],
         ];
         return (
@@ -484,7 +495,7 @@ export default function CardFlow({ ctx }: { ctx: BookingCtx }) {
                   const disc = !c.vip && c.promoActive && !c.service.is_consultation && isDiscountDay(c.day) && baseP != null && baseP > 0;
                   return (
                     <div className={s.rPrice}>
-                      <span>{typeName}{c.vip ? " · ★ VIP" : ""}</span>
+                      <span>{typeName}{c.vip ? " · ★ VIP" : c.isStandby ? " · موعد انتظار" : ""}</span>
                       <b>
                         {disc
                           ? <PromoPrice price={baseP} dark />
@@ -501,11 +512,19 @@ export default function CardFlow({ ctx }: { ctx: BookingCtx }) {
                   </div>
                 ))}
               </div>
+              {c.isStandby && (
+                <label style={{ display: "flex", alignItems: "flex-start", gap: 10, marginTop: 12, padding: "12px 14px", borderRadius: 18, background: "#FFF8E6", border: "1.5px solid #EBD9A8", color: "#7A5B14", fontSize: 13, lineHeight: 1.6, cursor: "pointer" }}>
+                  <input type="checkbox" checked={c.standbyAck} onChange={(e) => c.setStandbyAck(e.target.checked)} style={{ marginTop: 4, width: 18, height: 18, accentColor: "#9A7526", flexShrink: 0 }} />
+                  <span>
+                    <b>تنبيه «موعد انتظار»:</b> هذا موعد إضافي في هذه الساعة لوجود حجوزات مسبقة قبلكِ، لذا سيكون دخولكِ <b>على الدور</b>. أوافق وأتفهم ذلك.
+                  </span>
+                </label>
+              )}
               <p className={s.fine}>بالضغط على «ثبّتي الموعد» يُثبَّت حجزكِ مباشرة وتصلكِ رسالة تأكيد. الدفع في المركز قبل الجلسة.</p>
             </div>
             <div className={s.actions}>
-              <button type="button" className={s.primary} onClick={c.submit} disabled={c.busy}>
-                {c.busy ? <><span className={s.spin} aria-hidden />جارٍ الحجز…</> : <><Icon name="calcheck" color="#fff" size={21} />ثبّتي الموعد{c.vip ? " ★ VIP" : ""}</>}
+              <button type="button" className={s.primary} onClick={c.submit} disabled={c.busy || (c.isStandby && !c.standbyAck)}>
+                {c.busy ? <><span className={s.spin} aria-hidden />جارٍ الحجز…</> : <><Icon name="calcheck" color="#fff" size={21} />ثبّتي الموعد{c.vip ? " ★ VIP" : c.isStandby ? " (انتظار)" : ""}</>}
               </button>
             </div>
           </>
@@ -524,10 +543,10 @@ export default function CardFlow({ ctx }: { ctx: BookingCtx }) {
       <section className={`${s.card} ${s.success}`} aria-live="polite">
         <div className={s.burst} aria-hidden>{Array.from({ length: 12 }, (_, i) => <i key={i} style={{ ["--a" as string]: `${i * 30}deg`, animationDelay: `${120 + (i % 3) * 40}ms` }} />)}</div>
         <div className={s.doneMark}><Icon name="check" color="#fff" size={40} stroke={2.4} /></div>
-        <h2 className={s.doneTitle}>تم تأكيد حجزكِ{r.vip ? " ★ VIP" : ""}</h2>
+        <h2 className={s.doneTitle}>تم تأكيد حجزكِ{r.vip ? " ★ VIP" : r.standby ? " (موعد انتظار)" : ""}</h2>
         <p className={s.doneText}>موعدكِ <b>{dayLabel(dayKey(new Date(r.starts_at)))}</b> الساعة <b className="latin">{clock(r.starts_at)}</b> بتوقيت حمص. ستصلكِ رسالة تأكيد على الرقم <b className="latin" dir="ltr" style={{ unicodeBidi: "isolate", whiteSpace: "nowrap" }}>{localPhone(r.phone || c.phone)}</b></p>
         <div className={s.miniSum}>
-          <div className={s.miniRow}><span>الحالة</span><span style={{ color: r.vip ? "#9A7526" : C.accent, fontWeight: 700 }}>{r.vip ? "مؤكد · ★ VIP" : "مؤكد"}</span></div>
+          <div className={s.miniRow}><span>الحالة</span><span style={{ color: r.vip ? "#9A7526" : r.standby ? "#8A5A12" : C.accent, fontWeight: 700 }}>{r.vip ? "مؤكد · ★ VIP" : r.standby ? "مؤكد · موعد انتظار (على الدور)" : "مؤكد"}</span></div>
           <div className={s.miniRow}><span>الجلسة</span><span>{r.service}</span></div>
           {r.level && <div className={s.miniRow}><span>المستوى</span><span>{r.level}</span></div>}
           <div className={s.miniRow}><span>اليوم</span><span>{dayLabel(dayKey(new Date(r.starts_at)))}</span></div>

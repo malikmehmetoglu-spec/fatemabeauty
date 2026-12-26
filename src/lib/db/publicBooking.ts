@@ -43,8 +43,11 @@ export type PubInfo = {
 };
 /** VIP price = base price × 1.7, rounded up to nearest 5 SYP (same rule as server private.vip_price). */
 export const vipPrice = (base: number) => Math.ceil((base * 1.7) / 5) * 5;
+/** True when a follow-up slot is the 5th «موعد انتظار» standby slot (:50) of a full hour. */
+export const isStandbySlot = (serviceKey: string | null | undefined, iso: string | null | undefined) =>
+  serviceKey === "follow-up" && !!iso && clock(iso).endsWith(":50");
 export type PubSlot = { starts_at: string; available: boolean };
-export type PubResult = { starts_at: string; minutes: number; service: string; specialist: string | null; phone?: string | null; level?: string | null; price?: number | null; consult?: boolean; vip?: boolean };
+export type PubResult = { starts_at: string; minutes: number; service: string; specialist: string | null; phone?: string | null; level?: string | null; price?: number | null; consult?: boolean; vip?: boolean; standby?: boolean };
 
 /** "+963991234567" → "0991 234 567" (shown on the success screen). */
 export function localPhone(p?: string | null) {

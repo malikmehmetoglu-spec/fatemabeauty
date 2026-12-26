@@ -15,7 +15,7 @@ import { appHref, DOMAIN } from "@/lib/hosts";
 import { AR_DAYS, AR_MONTHS, initials } from "@/lib/data";
 import { clock, dayKey, money } from "@/lib/format";
 import {
-  getBookingWeekdays, getPublicInfo, getPublicSlots, icsFile, localPhone, nextDays, normalisePhone, publicBook, publicError,
+  getBookingWeekdays, getPublicInfo, getPublicSlots, icsFile, isStandbySlot, localPhone, nextDays, normalisePhone, publicBook, publicError,
   durationLabel, levelsOfService, pubPrice, vipPrice, type PubInfo, type PubLevel, type PubPerson, type PubResult, type PubService, type PubSlot,
 } from "@/lib/db/publicBooking";
 import LevelPicker from "./LevelPicker";
@@ -268,6 +268,10 @@ export default function PublicBookingPage() {
     if (kind === "consult" || !(info?.specialists ?? []).some((p) => !p.services || p.services.includes(x.key))) goTo(refs[2]);
   }
   function pickSpecialist(id: string | null) { setSpecialist(id); setTime(null); goTo(refs[2]); }
+  const [standbyAck, setStandbyAck] = useState(false);
+  const isStandby = isStandbySlot(service?.key, time);
+  useEffect(() => { setStandbyAck(false); }, [time, service?.key]);
+
   function pickDay(k: string) { setDay(k); setTime(null); setErr(""); goTo(refs[3]); }
   function pickTime(iso: string) { setTime(iso); setErr(""); goTo(refs[4]); }
 
@@ -277,6 +281,7 @@ export default function PublicBookingPage() {
     if (name.trim().length < 2) { setErr("اكتبي اسمكِ (حرفان على الأقل)."); return; }
     const ph = normalisePhone(phone);
     if (!ph) { setErr("اكتبي رقم موبايل سوري صحيحاً، مثل 0991 234 567."); return; }
+    if (isStandby && !standbyAck) { setErr("يرجى تأكيد الموافقة على شروط «موعد الانتظار» قبل تثبيت الحجز."); return; }
     setBusy(true);
     try {
       const r = await publicBook({ service: service.key, starts: time, specialist: specialistParam, name: name.trim(), phone: ph, note: note.trim(), level: level?.id ?? null, vip });
@@ -299,7 +304,7 @@ export default function PublicBookingPage() {
   }
 
   function restart() {
-    setResult(null); setKind(null); setService(null); setLevelId(null); setSpecialist(null); setDay(null); setTime(null); setNote(""); setErr("");
+    setResult(null); setKind(null); setService(null); setLevelId(null); setSpecialist(null); setDay(null); setTime(null); setNote(""); setErr(""); setStandbyAck(false);
     fetchSlots();
   }
 
@@ -310,10 +315,11 @@ export default function PublicBookingPage() {
   const summaryPriceLight: ReactNode = summaryDiscounted ? <PromoPrice price={baseNumericPrice!} /> : priceText;
   const summary: [string, string, ReactNode][] = [
     ...(vip ? [["sparkle", "نوع الحجز", "★ VIP (×1.7)"] as [string, string, ReactNode]] : []),
+    ...(isStandby ? [["clock", "نوع الدور", "موعد انتظار (على الدور)"] as [string, string, ReactNode]] : []),
     ["sparkle", "الفئة", kind ? (kind === "consult" ? consultCat?.name ?? "استشارة" : sessionCats.find((c) => c.key === curPubCat)?.name ?? "جلسة عناية") : null],
     ["drop", "الخدمة", serviceText],
     ["cal", "اليوم", day && service ? dayLabel(day) : null],
-    ["clock", "الساعة", time ? `${clock(time)} بتوقيت حمص` : null],
+    ["clock", "الساعة", time ? `${clock(time)} بتوقيت حمص${isStandby ? " · موعد انتظار" : ""}` : null],
     ["wallet", "السعر", summaryPriceDark],
   ];
   const mobileSummaryRows: [string, string, ReactNode][] = [
@@ -330,7 +336,7 @@ export default function PublicBookingPage() {
     info, loadErr, load, now, kind, service, levels, level, hasLevels, minutes, priceText, pickLevel, specialist, day, time, slots, slotErr, name, setName, phone, setPhone, note, setNote, busy, err, setErr, result,
     cards, curPubCat, consultCat, sessionCats, sessionServices, consultServices, kindServices, svcCat, people, noProvider, chosenPerson,
     days: daysChecking ? [] : shownDays, isOpen, visibleSlots, freeCount, parts, pickCard, pickService, pickSpecialist, pickDay, pickTime, submit, downloadIcs, restart, fetchSlots,
-    contact, waLink, siteHref, promoActive, vip, toggleVip,
+    contact, waLink, siteHref, promoActive, vip, toggleVip, isStandby, standbyAck, setStandbyAck,
   }} />;
   if (phoneCards) return cardView;
 
@@ -350,10 +356,10 @@ export default function PublicBookingPage() {
         {result ? (
           <section className={s.done} aria-live="polite">
             <div className={s.doneMark}><Icon name="check" color="#fff" size={40} stroke={2.4} /></div>
-            <h1 className={s.doneTitle}>تم تأكيد حجزكِ{result.vip ? " ★ VIP" : ""}</h1>
+            <h1 className={s.doneTitle}>تم تأكيد حجزكِ{result.vip ? " ★ VIP" : result.standby ? " (موعد انتظار)" : ""}</h1>
             <p className={s.doneText}>موعدكِ <b style={{ color: C.accent }}>{dayLabel(dayKey(new Date(result.starts_at)))}</b> الساعة <b className="latin" style={{ color: C.accent }}>{clock(result.starts_at)}</b> بتوقيت حمص. ستصلكِ رسالة تأكيد على الرقم <b className="latin" dir="ltr" style={{ unicodeBidi: "isolate", whiteSpace: "nowrap" }}>{localPhone(result.phone || phone)}</b></p>
             <div className={`${s.miniSum} ${s.doneCard}`}>
-              <div className={s.miniRow}><span>الحالة</span><span style={{ color: result.vip ? "#9A7526" : C.accent, fontWeight: 700 }}>{result.vip ? "مؤكد · ★ VIP" : "مؤكد"}</span></div>
+              <div className={s.miniRow}><span>الحالة</span><span style={{ color: result.vip ? "#9A7526" : result.standby ? "#8A5A12" : C.accent, fontWeight: 700 }}>{result.vip ? "مؤكد · ★ VIP" : result.standby ? "مؤكد · موعد انتظار (على الدور)" : "مؤكد"}</span></div>
               <div className={s.miniRow}><span>الجلسة</span><span>{result.service}</span></div>
               {result.level && <div className={s.miniRow}><span>المستوى</span><span>{result.level}</span></div>}
               <div className={s.miniRow}><span>اليوم</span><span>{dayLabel(dayKey(new Date(result.starts_at)))}</span></div>
@@ -546,7 +552,11 @@ export default function PublicBookingPage() {
                   {service && !noProvider && day && (
                     <section className={s.step} ref={refs[3]}>
                       <StepHead n={3} title="اختاري الساعة" sub={`${dayLabel(day)} · مدة الجلسة ${durationLabel(minutes)}`} done={!!time} />
-                      <div className={s.legend}><span><i className={s.lgFree} />متاح</span><span><i className={s.lgBusy} />محجوز</span></div>
+                      <div className={s.legend}>
+                        <span><i className={s.lgFree} />متاح</span>
+                        <span><i className={s.lgBusy} />محجوز</span>
+                        {service?.key === "follow-up" && <span><i style={{ display: "inline-block", width: 10, height: 10, borderRadius: 3, background: "#FFF3D1", border: "1.5px dashed #D9A441", marginLeft: 5, verticalAlign: "middle" }} />موعد انتظار</span>}
+                      </div>
                       {slotErr && <div className={s.err}>{slotErr}</div>}
                       {!slots && !slotErr && <div className={s.stepSub}>جارٍ التحقق من الأوقات…</div>}
                       {slots && visibleSlots.length === 0 && <div className={s.note}>انتهت مواعيد هذا اليوم. اختاري يوماً آخر.</div>}
@@ -555,13 +565,19 @@ export default function PublicBookingPage() {
                         <div key={p.label}>
                           <div className={s.part}>{p.label}</div>
                           <div className={s.slots}>
-                            {p.list.map((x) => (
-                              <button key={x.starts_at} type="button" disabled={!x.available} className={`${s.slot} ${time === x.starts_at ? s.slotOn : ""}`}
-                                onClick={() => pickTime(x.starts_at)} aria-pressed={time === x.starts_at} aria-label={x.available ? `الساعة ${clock(x.starts_at)}` : `الساعة ${clock(x.starts_at)} محجوزة`}>
-                                <span className={`${s.slotT} latin`}>{clock(x.starts_at)}</span>
-                                {!x.available && <span className={s.slotBusy}>محجوز</span>}
-                              </button>
-                            ))}
+                            {p.list.map((x) => {
+                              const sb = isStandbySlot(service?.key, x.starts_at);
+                              const on = time === x.starts_at;
+                              return (
+                                <button key={x.starts_at} type="button" disabled={!x.available} className={`${s.slot} ${on ? s.slotOn : ""}`}
+                                  style={sb && !on ? { background: "#FFF8E6", border: "1.5px dashed #D9A441", color: "#8A5A12" } : undefined}
+                                  onClick={() => pickTime(x.starts_at)} aria-pressed={on} aria-label={x.available ? (sb ? `موعد انتظار الساعة ${clock(x.starts_at)}` : `الساعة ${clock(x.starts_at)}`) : `الساعة ${clock(x.starts_at)} محجوزة`}>
+                                  <span className={`${s.slotT} latin`}>{clock(x.starts_at)}</span>
+                                  {sb && x.available && <span style={{ fontSize: 10.5, fontWeight: 700, color: on ? "#fff" : "#9E6A12" }}>موعد انتظار</span>}
+                                  {!x.available && <span className={s.slotBusy}>محجوز</span>}
+                                </button>
+                              );
+                            })}
                           </div>
                         </div>
                       ))}
@@ -591,8 +607,20 @@ export default function PublicBookingPage() {
                           <textarea className={s.area} value={note} onChange={(e) => setNote(e.target.value)} maxLength={300} placeholder="أي شيء تودّين أن نعرفه قبل الجلسة" />
                         </label>
                       </div>
+                      {isStandby && (
+                        <div style={{ margin: "14px 0", padding: "12px 14px", borderRadius: 12, background: "#FFF8E6", border: "1.5px solid #E5B95C", color: "#6E470A" }}>
+                          <div style={{ fontWeight: 700, fontSize: 14, marginBottom: 6 }}>تنبيه: هذا «موعد انتظار» (على الدور)</div>
+                          <div style={{ fontSize: 13, lineHeight: 1.65, marginBottom: 10 }}>
+                            المواعيد الأساسية في هذه الساعة محجوزة بالكامل، لذلك يُسجَّل هذا الموعد كموعد انتظار إضافي للمراجعة، وسيكون دخولكِ على الدور بعد المواعيد المحجوزة مسبقاً.
+                          </div>
+                          <label style={{ display: "flex", alignItems: "flex-start", gap: 8, cursor: "pointer", fontSize: 13.5, fontWeight: 600 }}>
+                            <input type="checkbox" checked={standbyAck} onChange={(e) => setStandbyAck(e.target.checked)} style={{ marginTop: 3, width: 17, height: 17, accentColor: "#B67D1A", flexShrink: 0 }} />
+                            <span>أعلم وأوافق على أن هذا الموعد هو «موعد انتظار» وسيكون دخولي على الدور بسبب وجود حجوزات مسبقة قبلي.</span>
+                          </label>
+                        </div>
+                      )}
                       {err && <div className={s.err} role="alert">{err}</div>}
-                      <button type="button" className={s.confirm} onClick={submit} disabled={busy}>
+                      <button type="button" className={s.confirm} onClick={submit} disabled={busy || (isStandby && !standbyAck)}>
                         {busy ? "جارٍ الحجز…" : <><Icon name="calcheck" color="#fff" size={21} />ثبّتي الموعد</>}
                       </button>
                       <div className={s.hint} style={{ textAlign: "center", marginTop: 10 }}>بالضغط على «ثبّتي الموعد» يُثبَّت حجزكِ مباشرة وتصلكِ رسالة تأكيد. الدفع في المركز قبل الجلسة.</div>
