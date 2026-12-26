@@ -49,8 +49,8 @@ export function BoardView({ tv }: { tv: ReturnType<typeof useTv> }) {
             <span style={{ fontSize: tv.board.length > 3 ? 34 : 40, fontWeight: 700, lineHeight: 1.25, minWidth: 0, flex: 1, overflowWrap: "anywhere", textWrap: "balance" }}>{b.room}
             </span>
           </div>
-          <div style={{ alignSelf: "center", marginTop: 34, height: 50, padding: "0 24px", borderRadius: 25, background: "#FBEAF1", color: C.danger, fontSize: 24, fontWeight: 700, display: "flex", alignItems: "center", gap: 12, whiteSpace: "nowrap", position: "relative" }}>
-            <span style={{ width: 12, height: 12, borderRadius: 6, background: "#9B4FB0", boxShadow: "0 0 0 5px rgba(155,79,176,0.18)" }} />{b.cur === "—" ? "شاغرة" : "في الجلسة"}
+          <div style={{ alignSelf: "center", marginTop: 34, height: 50, padding: "0 24px", borderRadius: 25, background: b.cur === "—" ? "#E6F4EC" : "#FBEAF1", color: b.cur === "—" ? C.okDeep : C.danger, fontSize: 24, fontWeight: 700, display: "flex", alignItems: "center", gap: 12, whiteSpace: "nowrap", position: "relative" }}>
+            <span style={{ width: 12, height: 12, borderRadius: 6, background: b.cur === "—" ? "#2E7D50" : "#9B4FB0", boxShadow: b.cur === "—" ? "0 0 0 5px rgba(46,125,80,0.18)" : "0 0 0 5px rgba(155,79,176,0.18)" }} />{b.cur === "—" ? "متاحة" : "مشغولة"}
           </div>
           {b.cur === "—" ? <div style={{ margin: "auto 0", textAlign: "center", fontSize: 36, fontWeight: 600, color: C.sub2, lineHeight: 1.5, position: "relative" }}>الغرفة جاهزة<br />للمراجِعة القادمة</div> : <div style={{ fontFamily: "var(--font-rubik), Rubik, sans-serif", fontSize: "min(240px, 50cqi)", fontWeight: 500, lineHeight: 1.1, color: C.accent, textAlign: "center", margin: "14px 0 0", letterSpacing: -4, position: "relative", textShadow: "0 14px 30px rgba(123,70,135,0.15)" }}>{b.cur}
           </div>}
