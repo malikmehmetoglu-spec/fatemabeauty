@@ -266,7 +266,15 @@ export default function SkincareScreen() {
   const isIdle = !selected;
 
   return (
-    <Stage fluid width={1320} height={880} background={BG} padding="28px 36px" gap={24}>
+    <Stage
+      fluid
+      width={1320}
+      height={880}
+      background={BG}
+      padding="28px 36px 40px"
+      gap={24}
+      style={{ overflowY: "auto", overflowX: "hidden", touchAction: "pan-y", WebkitOverflowScrolling: "touch" }}
+    >
       <style>{`
         @keyframes skincarePanelIn {
           from { opacity: 0; transform: translateY(18px) scale(0.985); }
@@ -278,7 +286,7 @@ export default function SkincareScreen() {
       `}</style>
 
       {/* Header */}
-      <div style={{ display: "flex", alignItems: "center", gap: 18, flexWrap: "wrap" }}>
+      <div style={{ display: "flex", alignItems: "center", gap: 18, flexWrap: "wrap", flexShrink: 0 }}>
         {/* eslint-disable-next-line @next/next/no-img-element */}
         <img src={LOGO} alt="Fatema Beauty" style={{ height: 48 }} />
         <div style={{ flex: "1 1 240px", lineHeight: 1.35 }}>
@@ -435,6 +443,7 @@ export default function SkincareScreen() {
             <div
               key={selected.id}
               style={{
+                flexShrink: 0,
                 display: "flex",
                 flexDirection: "column",
                 gap: 20,
