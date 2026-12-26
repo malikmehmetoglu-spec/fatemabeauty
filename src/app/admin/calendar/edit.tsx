@@ -4,10 +4,10 @@
 import { useEffect, useMemo, useState } from "react";
 import { ErrorNote, Modal, Select, SubmitButton, TextInput } from "@/components/ui";
 import { useQuery, invalidate } from "@/lib/db/query";
-import { listServices, listSpecialists, priceLabel } from "@/lib/db/catalog";
+import { listRooms, listServices, listSpecialists, priceLabel } from "@/lib/db/catalog";
 import { levelsOf, listLevels } from "@/lib/db/levels";
 import { levelPrice } from "../settings/services/levels";
-import { OPEN_VISIT, bookingError, personName, type Appointment } from "@/lib/db/appointments";
+import { OPEN_VISIT, bookingError, busyRanges, overlapHint, personName, type Appointment } from "@/lib/db/appointments";
 import { atDamascus, clock, dayKey } from "@/lib/format";
 import { supabase } from "@/lib/supabase/client";
 
@@ -18,6 +18,7 @@ const TIMES = Array.from({ length: (17 - 10) * 4 + 1 }, (_, i) => {
 
 export function EditAppointmentDialog({ appt, onClose }: { appt: Appointment | null; onClose: () => void }) {
   const services = useQuery(["catalog", "services"], listServices);
+  const rooms = useQuery(["catalog", "rooms"], () => listRooms());
   const team = useQuery(["catalog", "specialists-all"], () => listSpecialists());
   const levels = useQuery(["levels", "all"], listLevels);
   const [day, setDay] = useState(""); const [time, setTime] = useState("");
@@ -31,11 +32,26 @@ export function EditAppointmentDialog({ appt, onClose }: { appt: Appointment | n
     setNote(appt.note ?? ""); setName(appt.walk_in_name ?? ""); setPhone(appt.walk_in_phone ?? ""); setErr("");
   }, [appt]);
   const lvls = useMemo(() => levelsOf(levels.data, svc), [levels.data, svc]);
+  const busyQ = useQuery(["appointments", "busy", day, day], () => busyRanges(day), { enabled: !!appt && /^\d{4}-\d{2}-\d{2}$/.test(day) });
   if (!appt) return null;
   const times = TIMES.includes(time) || !time ? TIMES : [time, ...TIMES];
+  const svcObj = (services.data ?? []).find((s) => s.key === svc);
+  const lvlObj = lvls.find((l) => l.id === lv) ?? lvls[0] ?? null;
+  const dur = lvlObj?.minutes ?? svcObj?.minutes ?? appt.minutes ?? 30;
+  const effRoom = svcObj?.room_id ?? appt.room_id ?? null;
+  const roomCap = (rooms.data ?? []).find((r) => r.id === effRoom)?.capacity ?? 1;
+  const overlap = /^\d{4}-\d{2}-\d{2}$/.test(day) && /^\d{2}:\d{2}$/.test(time) && busyQ.data
+    ? (() => {
+        const s0 = new Date(atDamascus(day, time)).getTime();
+        const others = busyQ.data!.filter((b) => new Date(b.starts_at).getTime() !== new Date(appt.starts_at).getTime() || b.room_id !== appt.room_id || b.specialist_id !== appt.specialist_id);
+        return overlapHint(s0, s0 + dur * 60000, others, effRoom, sp || null, roomCap);
+      })()
+    : null;
+  const overlapMsg = overlap ? `يوجد موعد آخر في نفس هذا التوقيت (${overlap})` : null;
 
   async function save() {
     if (!day || !time || !svc) { setErr("أكملي التاريخ والوقت والخدمة."); return; }
+    if (overlapMsg && !window.confirm(`تنبيه: ${overlapMsg}.\n\nهل تريدين حفظ التعديل في هذا التوقيت رغم ذلك؟`)) return;
     setBusy(true); setErr("");
     try {
       const { error } = await supabase.rpc("edit_appointment" as never, {
@@ -77,6 +93,11 @@ export function EditAppointmentDialog({ appt, onClose }: { appt: Appointment | n
         </div>
       )}
       <TextInput label="ملاحظة" value={note} onChange={setNote} />
+      {overlapMsg && (
+        <div role="status" style={{ padding: "10px 14px", borderRadius: 14, background: "#FCF1DE", border: "1px solid #F1DFC0", color: "#8A5A12", fontSize: 13.5, fontWeight: 700, lineHeight: 1.6 }}>
+          تنبيه: {overlapMsg} — يمكنكِ حفظ التعديل رغم ذلك.
+        </div>
+      )}
       <div style={{ fontSize: 12.5, color: "#8a7a90", lineHeight: 1.6 }}>تغيير الخدمة أو المستوى يعيد حساب السعر والمدة. آخر موعد 5:00 مساءً، ولا مواعيد يوم الجمعة.</div>
       {err && <ErrorNote>{err}</ErrorNote>}
     </Modal>

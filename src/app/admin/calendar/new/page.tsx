@@ -166,7 +166,8 @@ function BookingDialog({ onClose, onVip }: { onClose: () => void; onVip: () => v
   const overlap = /^\d{2}:\d{2}$/.test(pickT) && busyQ.data
     ? (() => { const s0 = new Date(atDamascus(mode === "walkin" ? dayKey() : day, pickT)).getTime(); return overlapHint(s0, s0 + lvMin * 60000, busyQ.data!, effRoom || null, effSp || null, roomCap); })()
     : null;
-  const warning = [notProvider && `${spName} لا تقدّم هذه الخدمة`, offDuty && `خارج دوام ${spName}`, overlap, ...cw].filter(Boolean).join(" · ");
+  const overlapMsg = overlap ? `يوجد موعد آخر في نفس هذا التوقيت (${overlap})` : null;
+  const warning = [overlapMsg, notProvider && `${spName} لا تقدّم هذه الخدمة`, offDuty && `خارج دوام ${spName}`, ...cw].filter(Boolean).join(" · ");
   const teamSorted = [...(team.data ?? [])].sort((a, b) => Number(!provides(prov.data, a.id, svc?.key)) - Number(!provides(prov.data, b.id, svc?.key)));
 
   async function submit() {
@@ -179,6 +180,8 @@ function BookingDialog({ onClose, onVip }: { onClose: () => void; onVip: () => v
     if (!patient && !name.trim()) { setError("اكتبي اسم المراجِعة."); return; }
     if (!patient && !phoneOk(phone)) { setError(PHONE_ERR); return; }
     if (patient && !patient.phone) { setError("هذه المراجِعة بلا رقم هاتف. أضيفي رقمها في ملفها أولاً، فالرقم إلزامي للحجز."); return; }
+    // Warn explicitly when another appointment overlaps the same time/room/specialist, without blocking staff
+    if (overlapMsg && !window.confirm(`تنبيه: ${overlapMsg}.\n\nهل تريدين تأكيد الحجز في هذا التوقيت رغم ذلك؟`)) return;
     // staff bookings are never blocked: not-provider / off-duty / overlap / consultation rules are one warning line
     submitLock.current = true;
     setBusy(true);
