@@ -51,6 +51,14 @@
 @media (max-width: 900px) {
   .cashier { grid-template-columns: minmax(0, 1fr); grid-template-areas: "who" "bill" "sum"; }
 }
+/* simple POS (without customer panel): invoice | totals */
+.pos {
+  display: grid; gap: 16px; align-items: start;
+  grid-template-columns: minmax(0, 1fr) 340px; grid-template-areas: "bill sum";
+}
+@media (max-width: 900px) {
+  .pos { grid-template-columns: minmax(0, 1fr); grid-template-areas: "bill" "sum"; }
+}
 .modes { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px; }
 .pair { display: flex; gap: 10px; flex-wrap: wrap; }
 .pair > * { flex: 1 1 180px; min-width: 0; }
